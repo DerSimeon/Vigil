@@ -84,8 +84,8 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
-### Unreleased
+### 0.1.0
 
-First version. Nothing to do.
+First release. Nothing to do.
 
 If you installed from the very first commit: the app port is now bound to `127.0.0.1:3000` instead of all interfaces. Copy the new `ports:` line from [`docker-compose.yml`](docker-compose.yml) and put a reverse proxy in front (see [`deploy/`](deploy)).
