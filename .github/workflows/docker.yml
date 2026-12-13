@@ -1,20 +1,62 @@
-name: Docker
+name: CI
 
+# One image build per commit:
+# - Pushes that only touch docs, proxy templates or compose files build nothing.
+# - A newer push to the same branch cancels the older run.
+# - A commit that already has an image (main and a release tag on the same commit) gets re-tagged,
+#   not built again, whichever run gets there second. Run it by hand to force a fresh build.
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*'] # path filters below don't apply to tags
+    paths-ignore:
+      - '**.md'
+      - 'deploy/**'
+      - '.env.example'
+      - 'docker-compose*.yml'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'deploy/**'
+      - '.env.example'
+      - 'docker-compose*.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
-  packages: write
+
+env:
+  IMAGE: ghcr.io/dersimeon/vigil
 
 jobs:
-  image:
+  check:
+    # A tag points at a commit main already checked.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+
+  image:
+    needs: check
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.check.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    # Same commit pushed as main and as a tag: the second job waits for the first, then re-tags its image.
+    concurrency:
+      group: image-${{ github.sha }}
+    steps:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -24,12 +66,32 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/dersimeon/vigil
+          images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha
+
+      - name: Re-tag the image already built for this commit
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          src="$IMAGE:sha-${GITHUB_SHA::7}"
+          if ! docker buildx imagetools inspect "$src" > /dev/null 2>&1; then
+            echo "No image for this commit yet, building it."
+            exit 0
+          fi
+          args=()
+          while read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$src"
+          echo "done=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        if: steps.reuse.outputs.done != 'true'
       - uses: docker/build-push-action@v6
+        if: steps.reuse.outputs.done != 'true'
         with:
           context: .
           push: true

@@ -189,7 +189,7 @@ bun run dev                        # http://localhost:3000
 | `bunx --bun prisma migrate dev --name <change>` | New migration after editing `prisma/schema.prisma`, then `bunx --bun prisma generate` |
 | `bun run build` | Production build into `.output` |
 
-`SPEC.md` describes the design in more detail. Pushing to `main` builds `ghcr.io/dersimeon/vigil:latest`; pushing a tag `v1.2.3` builds `1.2.3`.
+`SPEC.md` describes the design in more detail. CI runs the type check and tests on every push and pull request. Pushing to `main` builds `ghcr.io/dersimeon/vigil:latest`; changes to docs, `deploy/` or the compose files build nothing. Pushing a tag `v1.2.3` publishes `1.2.3` by re-tagging the image `main` already built for that commit.
 
 ## Limits
 
