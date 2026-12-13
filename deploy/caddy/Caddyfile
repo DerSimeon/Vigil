@@ -1,0 +1,10 @@
+# Caddy in front of Vigil, Caddy running on the host. Caddy gets and renews the TLS certificate itself.
+# 1. Replace status.example.com with your domain (its DNS must point at this server, ports 80 and 443 open).
+# 2. Add this block to /etc/caddy/Caddyfile, then: sudo systemctl reload caddy
+#
+# Caddy in Docker instead: put it on the same network as Vigil and use `reverse_proxy app:3000`.
+
+status.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}

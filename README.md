@@ -1,0 +1,199 @@
+# Vigil
+
+Self-hosted uptime monitoring for game servers and web services, with Discord and Grafana IRM alerts, a public status page, and an MCP server so AIs can post incidents and schedule maintenance.
+
+- **Checks:** HTTP(S), SSL certificate expiry, Postgres, Minecraft Java, TCP, UDP and ping, every 15–60 seconds.
+- **Alerts:** Discord webhooks and Grafana IRM. One alert per outage, resolved automatically when the monitor recovers.
+- **Public status page** at `/`: current status, 90 days of uptime, incidents and maintenance. No login needed.
+- **Admin** at `/admin`: Discord login, with editors who can change things and viewers who can only look.
+- **Incidents and maintenance:** post incident updates for your players; during maintenance, alerts are muted and checks don't count against uptime.
+- **MCP server** at `/mcp`: AI clients sign in through the browser (OAuth) and can read status, post incidents and schedule maintenance.
+
+Runs as one Docker container next to Postgres. Built with Nuxt 4, Nuxt UI, Prisma and Bun.
+
+## Contents
+
+- [Install](#install)
+- [Configuration](#configuration)
+- [Reverse proxy](#reverse-proxy)
+- [First steps](#first-steps)
+- [Monitor types](#monitor-types)
+- [Alerts](#alerts)
+- [Connecting an AI (MCP)](#connecting-an-ai-mcp)
+- [Backups](#backups)
+- [Development](#development)
+- [Limits](#limits)
+
+Upgrading an existing install: see [UPGRADING.md](UPGRADING.md).
+
+## Install
+
+You need a server with Docker (Compose 2.24 or newer), a domain pointing at it, and a Discord account.
+
+**1. Create a Discord application** for the login.
+
+1. Open https://discord.com/developers/applications and choose **New Application**.
+2. Under **OAuth2**, copy the **Client ID** and **Client Secret**.
+3. Under **OAuth2 → Redirects**, add `https://status.example.com/auth/discord` (your domain).
+
+**2. Get the files** onto the server:
+
+```sh
+mkdir vigil && cd vigil
+curl -fsSLO https://raw.githubusercontent.com/DerSimeon/Vigil/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/DerSimeon/Vigil/main/.env.example -o .env
+```
+
+**3. Fill in `.env`.** Generate the three secrets with `openssl rand -base64 32`, one each:
+
+```sh
+NUXT_SITE_URL=https://status.example.com
+NUXT_OAUTH_DISCORD_REDIRECT_URL=https://status.example.com/auth/discord
+NUXT_APP_SECRET=<random>
+NUXT_ENCRYPTION_KEY=<random>
+POSTGRES_PASSWORD=<random>
+NUXT_OAUTH_DISCORD_CLIENT_ID=<from step 1>
+NUXT_OAUTH_DISCORD_CLIENT_SECRET=<from step 1>
+NUXT_EDITOR_DISCORD_IDS=<your Discord user ID>
+```
+
+Leave `DATABASE_URL` as it is: the compose file replaces it with the address of the bundled database. To find a Discord user ID, turn on **Developer Mode** in Discord's settings, then right-click the user and choose **Copy User ID**.
+
+**4. Start it:**
+
+```sh
+docker compose up -d
+docker compose ps   # wait until app shows (healthy), about 30 s
+```
+
+Vigil now listens on `127.0.0.1:3000`, which is reachable from the server itself only. Put a reverse proxy in front for HTTPS: see [Reverse proxy](#reverse-proxy).
+
+If the image is private (the default for a new GitHub package), run `docker login ghcr.io` first with a GitHub token that has `read:packages`.
+
+## Configuration
+
+All settings are environment variables in `.env`.
+
+| Variable | Required | What it does |
+|---|---|---|
+| `NUXT_SITE_URL` | yes | Public URL, no trailing slash. Used to sign and check AI sign-ins, and in links in alerts. Must match the address people use. |
+| `NUXT_APP_SECRET` | yes | Encrypts login sessions. Changing it logs everyone out. |
+| `NUXT_ENCRYPTION_KEY` | yes | Encrypts stored webhook URLs and Postgres connection strings, and signs AI client registrations. **Keep it**: changing it makes those unreadable, and you have to re-enter them. |
+| `POSTGRES_PASSWORD` | yes | Password of the bundled Postgres. |
+| `NUXT_OAUTH_DISCORD_CLIENT_ID` / `_SECRET` | yes | From your Discord application. |
+| `NUXT_OAUTH_DISCORD_REDIRECT_URL` | recommended | `https://<your domain>/auth/discord`. Same as in the Discord portal. Without it, Vigil works it out from the request, which depends on your proxy's headers. |
+| `NUXT_EDITOR_DISCORD_IDS` | yes | Comma-separated Discord user IDs who can change everything. |
+| `NUXT_VIEWER_DISCORD_IDS` | no | Comma-separated IDs who can look but not change anything. |
+| `VIGIL_TAG` | no | Image version, default `latest`. See [UPGRADING.md](UPGRADING.md). |
+
+People on neither list can't log in. Changes to the lists apply at someone's next login, and immediately for their AI clients.
+
+## Reverse proxy
+
+Templates are in [`deploy/`](deploy). Each one has setup steps at the top; replace `status.example.com` with your domain.
+
+| Proxy | File | Notes |
+|---|---|---|
+| Caddy | [`deploy/caddy/Caddyfile`](deploy/caddy/Caddyfile) | Gets HTTPS certificates by itself. The shortest setup. |
+| nginx | [`deploy/nginx/vigil.conf`](deploy/nginx/vigil.conf) | Certificates via certbot. |
+| Traefik | [`deploy/traefik/docker-compose.traefik.yml`](deploy/traefik/docker-compose.traefik.yml) | For a Traefik already running in Docker. Start Vigil with both compose files. |
+
+Caddy and nginx connect to `127.0.0.1:3000`. Don't publish port 3000 on all interfaces: Docker's published ports bypass firewalls like ufw.
+
+## First steps
+
+1. Open `https://status.example.com/admin` and log in with Discord.
+2. **Notifiers:** add a Discord webhook or a Grafana IRM integration (see [Alerts](#alerts)) and press **Send test**.
+3. **Monitors → New monitor:** pick a type, fill in the target, and press **Test check** before saving. Choose the notifiers it should alert, and turn on **Show on public status page** for monitors your players should see.
+4. Open `https://status.example.com/`. That's the page to share with your players.
+
+## Monitor types
+
+Every monitor has an interval (15–60 s), a timeout, and **Down after**: how many failed checks in a row before it counts as down and alerts. While it's failing but below that number, it shows as *pending*.
+
+| Type | Checks | Options |
+|---|---|---|
+| HTTP(S) | Gets a URL. | Method, headers, body, accepted status codes (e.g. `200-299, 301`), text the response must contain, follow redirects, ignore TLS errors |
+| SSL | Connects with TLS and reads the certificate. | Port, warn this many days before expiry (fails from then on) |
+| Postgres | Connects and runs a query. | Connection string (stored encrypted), query (default `SELECT 1`) |
+| Minecraft (Java) | Server list ping. Shows players online and version. | Port (default 25565) |
+| TCP | Opens a connection. | Port |
+| UDP | Sends a packet and waits for a reply. | Payload (text or hex), regex the reply must match |
+| Ping | ICMP echo. | Number of pings |
+
+UDP has no handshake, so the check only means something if the server answers the payload you send.
+
+## Alerts
+
+Each monitor alerts the notifiers you pick for it, once when it goes down and once when it recovers.
+
+**Discord:** in the channel, open **Settings → Integrations → Webhooks → New Webhook**, copy the URL, and add it as a Discord notifier. Messages never ping roles or `@everyone`.
+
+**Grafana IRM:** in IRM, open **Integrations → New integration → Webhook** (the formatted webhook), copy its URL, and add it as a Grafana IRM notifier. Each outage opens its own alert group, and the recovery resolves it.
+
+Pausing or deleting a monitor that's down sends a "monitoring paused" message and resolves its Grafana IRM alert, so no alert is left open.
+
+Incidents and maintenance can also be announced in Discord: the **Also post to Discord** switch sends them to the Discord notifiers of the affected monitors.
+
+## Connecting an AI (MCP)
+
+The MCP server is at `https://status.example.com/mcp`. In Claude Code:
+
+```sh
+claude mcp add --transport http vigil https://status.example.com/mcp
+```
+
+Then run `/mcp`, pick **vigil** and choose **Authenticate**. A browser window opens: log in with Discord and approve. You choose how long the access lasts (1 to 90 days).
+
+The AI gets the same role as the person who approved it:
+- **Everyone:** list monitors, downtime, incidents and maintenance.
+- **Editors also:** create and update incidents, and schedule, change and end maintenance, optionally announcing in Discord.
+
+**Admin → AI access** lists every connected AI, when it was last used, and a **Revoke** button that cuts it off on its next request. The same command is shown there with the right URL, ready to copy.
+
+## Backups
+
+All data is in the `pgdata` volume. To dump it:
+
+```sh
+docker compose exec -T db pg_dump -U vigil vigil | gzip > vigil-$(date +%F).sql.gz
+```
+
+To restore, replace the database with the dump (this deletes what's there now):
+
+```sh
+docker compose stop app
+docker compose exec -T db psql -U vigil -d postgres -c "DROP DATABASE vigil WITH (FORCE)" -c "CREATE DATABASE vigil OWNER vigil"
+gunzip -c vigil-2026-12-13.sql.gz | docker compose exec -T db psql -U vigil -q vigil
+docker compose start app
+```
+
+Back up `.env` as well: without the same `NUXT_ENCRYPTION_KEY`, the stored webhook URLs and connection strings can't be decrypted.
+
+## Development
+
+Needs [Bun](https://bun.sh) 1.4 and Docker.
+
+```sh
+cp .env.example .env              # fill in the Discord app, your ID and the two secrets; redirect http://localhost:3000/auth/discord
+docker compose -f docker-compose.dev.yml up -d   # Postgres on localhost:5432
+bun install
+bunx --bun prisma migrate deploy
+bun run dev                        # http://localhost:3000
+```
+
+| Command | Does |
+|---|---|
+| `bun run test` | Unit tests |
+| `bun run typecheck` | Type check |
+| `bunx --bun prisma migrate dev --name <change>` | New migration after editing `prisma/schema.prisma`, then `bunx --bun prisma generate` |
+| `bun run build` | Production build into `.output` |
+
+`SPEC.md` describes the design in more detail. Pushing to `main` builds `ghcr.io/dersimeon/vigil:latest`; pushing a tag `v1.2.3` builds `1.2.3`.
+
+## Limits
+
+- **One instance.** The checks run inside the app. Two app containers would run every check and send every alert twice.
+- **One location.** Checks come from your server. If its own network fails, everything looks down.
+- **Raw check results are kept 30 days.** Daily uptime totals are kept forever.
+- **Ping** needs the container's raw-socket permission, which Docker grants by default. It fails if you drop `NET_RAW`.

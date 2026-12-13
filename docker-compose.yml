@@ -1,4 +1,4 @@
-# Production. Needs a .env next to it (see .env.example).
+# Production. Needs a .env next to it (see .env.example) and a reverse proxy in front (see deploy/).
 services:
   db:
     image: postgres:18
@@ -15,7 +15,8 @@ services:
       retries: 10
 
   app:
-    image: ghcr.io/dersimeon/vigil:latest
+    # Pin a version with VIGIL_TAG in .env (e.g. 1.2.0 or sha-43d14ca); see UPGRADING.md.
+    image: ghcr.io/dersimeon/vigil:${VIGIL_TAG:-latest}
     restart: unless-stopped
     depends_on:
       db:
@@ -23,8 +24,10 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://vigil:${POSTGRES_PASSWORD}@db:5432/vigil
+    # Loopback only: the reverse proxy on this host connects here. Docker-published ports bypass
+    # host firewalls such as ufw, so binding 0.0.0.0 would expose plain HTTP to the internet.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:

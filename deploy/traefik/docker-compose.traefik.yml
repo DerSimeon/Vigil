@@ -1,0 +1,23 @@
+# Traefik in front of Vigil, for a Traefik that already runs in Docker on this host.
+# Assumes Traefik has: a Docker network named "proxy", an entrypoint "websecure" (443) and a
+# certificate resolver "letsencrypt". Change the names below if yours differ, and set your domain.
+#
+# Use it on top of the main compose file:
+#   docker compose -f docker-compose.yml -f deploy/traefik/docker-compose.traefik.yml up -d
+# (needs Docker Compose 2.24+ for !reset)
+
+services:
+  app:
+    ports: !reset [] # Traefik reaches the container over the network; no host port needed
+    networks: [default, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.vigil.rule: Host(`status.example.com`)
+      traefik.http.routers.vigil.entrypoints: websecure
+      traefik.http.routers.vigil.tls.certresolver: letsencrypt
+      traefik.http.services.vigil.loadbalancer.server.port: "3000"
+
+networks:
+  proxy:
+    external: true
