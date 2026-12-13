@@ -1,0 +1,30 @@
+# Production. Needs a .env next to it (see .env.example).
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vigil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: vigil
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vigil"]
+      interval: 5s
+      retries: 10
+
+  app:
+    image: ghcr.io/dersimeon/vigil:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://vigil:${POSTGRES_PASSWORD}@db:5432/vigil
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

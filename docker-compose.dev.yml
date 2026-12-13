@@ -1,0 +1,15 @@
+# Dev: Postgres only. Run the app on the host with `pnpm dev`.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: vigil
+      POSTGRES_PASSWORD: vigil
+      POSTGRES_DB: vigil
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

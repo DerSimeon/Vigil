@@ -1,0 +1,54 @@
+import { expect, test } from 'bun:test'
+import { handshake, parseStatus, readVarint, varint } from '../server/checks/minecraft'
+import { statusAccepted, transition } from '../server/checks/state'
+
+test('state machine: PENDING until threshold, one down event, one up event', () => {
+  let s = { status: 'UP' as const as string, failStreak: 0 }
+  const events: (string | null)[] = []
+  for (const ok of [false, false, false, false, true, true]) {
+    const t = transition(s.status as never, s.failStreak, ok, 3)
+    events.push(t.event)
+    s = t
+  }
+  expect(events).toEqual([null, null, 'down', null, 'up', null])
+})
+
+test('state machine: recovery while PENDING does not alert', () => {
+  const t1 = transition('UP', 0, false, 3)
+  expect(t1.status).toBe('PENDING')
+  expect(transition(t1.status, t1.failStreak, true, 3).event).toBeNull()
+})
+
+test('state machine: threshold 1 goes straight from UNKNOWN to DOWN', () => {
+  expect(transition('UNKNOWN', 0, false, 1)).toEqual({ status: 'DOWN', failStreak: 1, event: 'down' })
+})
+
+test('accepted status ranges', () => {
+  expect(statusAccepted(204, ['200-299'])).toBe(true)
+  expect(statusAccepted(301, ['200-299'])).toBe(false)
+  expect(statusAccepted(301, ['200-299', '301'])).toBe(true)
+})
+
+test('VarInt round-trips, including -1 (five bytes)', () => {
+  for (const n of [0, 1, 127, 128, 255, 25565, 2097151, -1]) {
+    const b = varint(n)
+    expect(readVarint(b)).toEqual({ value: n, size: b.length })
+  }
+  expect(varint(-1).length).toBe(5)
+  expect(readVarint(Buffer.from([0x80]))).toBeNull() // incomplete
+})
+
+test('handshake packet layout', () => {
+  const p = handshake('mc.example', 25565)
+  const len = readVarint(p)!
+  expect(p[len.size]).toBe(0x00) // packet id
+  expect(p.subarray(-2)).toEqual(Buffer.from([0x01, 0x00])) // status request
+})
+
+test('parseStatus waits for the whole packet, then parses JSON', () => {
+  const json = Buffer.from(JSON.stringify({ players: { online: 3, max: 20 }, version: { name: '1.21.4' } }))
+  const body = Buffer.concat([varint(0x00), varint(json.length), json])
+  const full = Buffer.concat([varint(body.length), body])
+  expect(parseStatus(full.subarray(0, 10))).toBeNull()
+  expect(parseStatus(full)).toEqual({ players: { online: 3, max: 20 }, version: { name: '1.21.4' } })
+})

@@ -1,0 +1,40 @@
+{
+  "name": "vigil",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun nuxt dev",
+    "build": "bun --bun nuxt build",
+    "preview": "nuxt preview",
+    "postinstall": "prisma generate && nuxt prepare",
+    "db:migrate": "prisma migrate dev",
+    "typecheck": "nuxt typecheck",
+    "test": "bun test test/"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.166",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@nuxt/ui": "^4.13.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "nuxt": "^4.7.1",
+    "nuxt-auth-utils": "^0.6.4",
+    "pg": "^8.23.1",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "prisma": "7.10.1",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.4.1"
+  },
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": [
+    "@prisma/engines",
+    "prisma",
+    "esbuild",
+    "vue-demi"
+  ]
+}
