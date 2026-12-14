@@ -42,13 +42,15 @@ const [{ data: notifiers }, { data: workers }, { data: monitorList }] = await Pr
   useFetch('/api/workers', { default: () => [] }),
   useFetch('/api/monitors', { default: () => [] }),
 ])
-// Location keys: '' = Vigil (select menus don't like null values), else the worker id.
-const checkerItems = computed(() => [{ label: 'Vigil', value: '' }, ...workers.value.map(w => ({ label: `Worker: ${w.name}`, value: w.id }))])
+// Location keys: VIGIL = Vigil (menus accept neither null nor ''), else the worker id.
+const VIGIL = '@vigil'
+const keyOf = (workerId: string | null) => workerId ?? VIGIL
+const checkerItems = computed(() => [{ label: 'Vigil', value: VIGIL }, ...workers.value.map(w => ({ label: `Worker: ${w.name}`, value: w.id }))])
 const checkerName = (key: string) => checkerItems.value.find(i => i.value === key)?.label ?? 'Unknown worker'
 const selectedCheckers = computed({
-  get: () => state.locations.map(l => l.workerId ?? ''),
+  get: () => state.locations.map(l => keyOf(l.workerId)),
   set: (keys: string[]) => {
-    state.locations = keys.map(k => state.locations.find(l => (l.workerId ?? '') === k) ?? { workerId: k || null, target: {} })
+    state.locations = keys.map(k => state.locations.find(l => keyOf(l.workerId) === k) ?? { workerId: k === VIGIL ? null : k, target: {} })
   },
 })
 const vigilLocation = computed(() => state.locations.find(l => l.workerId === null))
@@ -214,8 +216,8 @@ async function test() {
       </div>
       <div v-if="showOverrides" class="space-y-2">
         <p class="text-sm text-muted">Address per location (optional: empty uses the one above, e.g. the name inside a Docker network)</p>
-        <div v-for="(l, i) in state.locations" :key="l.workerId ?? ''" class="grid items-start gap-2 sm:grid-cols-[10rem_1fr_8rem]">
-          <span class="pt-1.5 text-sm font-medium">{{ checkerName(l.workerId ?? '') }}</span>
+        <div v-for="(l, i) in state.locations" :key="keyOf(l.workerId)" class="grid items-start gap-2 sm:grid-cols-[10rem_1fr_8rem]">
+          <span class="pt-1.5 text-sm font-medium">{{ checkerName(keyOf(l.workerId)) }}</span>
           <UFormField v-if="fields.includes('url')" :name="`locations.${i}.target`">
             <UInput v-model="l.target.url" :placeholder="state.config.url" class="w-full font-mono" />
           </UFormField>
