@@ -45,7 +45,7 @@ export async function recordResult(loc: LocationWithMonitor, r: CheckResult, at:
   const { count: won } = await prisma.monitor.updateMany({
     where: { id: m.id, status: fresh.status, enabled: true, type: m.type },
     data: {
-      status: o.status as Status, failStreak: Math.max(0, ...fresh.locations.map(l => l.failStreak)), lastCheckedAt: at,
+      status: o.status as Status, failStreak: Math.max(0, ...voters.map(l => l.failStreak)), lastCheckedAt: at,
       // Shown values come from results that agree with the overall state; players only from successful checks.
       ...(agrees ? { lastLatencyMs: r.latencyMs ?? null, lastMessage: r.message ?? null } : {}),
       ...(r.ok && r.meta ? { lastMeta: r.meta as object } : {}),

@@ -39,6 +39,9 @@ export default defineNitroPlugin((nitro) => {
           .catch(e => console.error(`[vigil] check of "${loc.monitor.name}" failed to record:`, e))
           .finally(() => running.delete(loc.id))
       }
+      // Forget locations that are gone (deleted, paused, moved to a worker).
+      const live = new Set(locations.map(l => l.id))
+      for (const id of nextAt.keys()) if (!live.has(id)) nextAt.delete(id)
       await alertOfflineWorkers(now)
       if (now.getTime() - lastCleanup > 3_600_000) {
         lastCleanup = now.getTime()

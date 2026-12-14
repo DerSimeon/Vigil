@@ -164,6 +164,7 @@ model CheckResult {
 
   @@index([monitorId, at(sort: Desc)])
   @@index([at])
+  @@index([locationId])
 }
 
 model DailyStat {
