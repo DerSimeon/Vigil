@@ -6,7 +6,7 @@ const query = z.object({ monitor: z.string().max(40), range: z.enum(Object.keys(
 interface Row { t: Date, latency: number | null, players: number | null, playersMax: number | null, checks: number, failed: number }
 
 /**
- * Public chart data for one public monitor: average response time (successful checks), players (Minecraft with
+ * Public chart data for one public monitor: median response time (successful checks), players (Minecraft with
  * "show players" on) and failed checks per bucket. Up to 30 days from single checks, 90 days from the daily rollup.
  */
 export default defineEventHandler(async (event) => {
@@ -23,7 +23,8 @@ export default defineEventHandler(async (event) => {
         .map(d => ({ t: d.day, latency: d.avgLatencyMs, players: d.playersAvg, playersMax: d.playersMax, checks: d.total, failed: d.total - d.up }))
     : await prisma.$queryRaw<Row[]>`
         SELECT date_bin(${`${bucketMin} minutes`}::interval, "at", ${since}) AS t,
-          ROUND(AVG("latencyMs") FILTER (WHERE "ok"))::int AS latency,
+          -- Median, not average: one slow check in a bucket must not lift the whole bucket.
+          ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY "latencyMs") FILTER (WHERE "ok"))::int AS latency,
           ROUND(AVG(("meta"->>'playersOnline')::int) FILTER (WHERE "ok"))::int AS players,
           MAX(("meta"->>'playersOnline')::int) FILTER (WHERE "ok") AS "playersMax",
           COUNT(*)::int AS checks,
