@@ -84,6 +84,10 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.4.1 (smoother response time chart)
+
+No database migration. Nothing to do: pull the new image and restart.
+
 ### 0.4.0 (new status page)
 
 Has a database migration (monitor descriptions, translations, slow limits, subscribers, daily player stats). It runs by itself on start; take the backup in step 1 as usual.

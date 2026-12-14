@@ -223,6 +223,7 @@ const badgeOpen = ref(false)
               :to="chartTo"
               :bucket-ms="series.bucketMs"
               :label="t('chart.latency')"
+              smooth
               :format="v => `${num(v)} ms`"
               :format-time="timeFmt"
               :failed-label="(f, c) => t('chart.failed', { failed: f, checks: c })"
