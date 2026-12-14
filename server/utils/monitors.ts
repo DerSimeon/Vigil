@@ -30,7 +30,12 @@ export function checkedConfig(type: MonitorType, raw: unknown, existing?: { type
 }
 
 export async function readMonitorInput(event: Parameters<typeof readBody>[0], existing?: { type: string, config: unknown }) {
-  const body = await readBody(event).catch(() => null) as Record<string, unknown> | null
+  return checkMonitorInput(await readBody(event).catch(() => null), existing)
+}
+
+/** Validates a whole monitor (form body or MCP input): fields, config for its type, locations, notifiers. */
+export async function checkMonitorInput(raw: unknown, existing?: { type: string, config: unknown }) {
+  const body = raw as Record<string, unknown> | null
   const r = monitorSchema.safeParse(body)
   if (!r.success) throw validationError(r.error)
   const config = checkedConfig(r.data.type, body?.config, existing)
@@ -105,6 +110,43 @@ export function safeUnsealConfig(type: string, config: unknown) {
 /** Config as the browser may see it: secrets blanked. */
 export function redactConfig(type: string, config: unknown) {
   return type === 'POSTGRES' ? { ...(config as object), connectionString: '' } : config
+}
+
+type MonitorInput = Awaited<ReturnType<typeof checkMonitorInput>>
+
+export async function createMonitor({ notifierIds, locations, ...data }: MonitorInput) {
+  return prisma.monitor.create({
+    data: {
+      ...data, config: data.config as object, status: data.enabled ? 'UNKNOWN' : 'PAUSED', notifiers: { connect: notifierIds.map(id => ({ id })) },
+      locations: { create: locations.map(l => ({ workerId: l.workerId, target: (l.target as object | null) ?? Prisma.DbNull })) },
+    },
+  })
+}
+
+export async function updateMonitor(existing: { id: string, type: string, enabled: boolean }, { notifierIds, locations, ...data }: MonitorInput) {
+  const { id } = existing
+  const pausing = existing.enabled && !data.enabled
+  const resuming = !existing.enabled && data.enabled
+  await prisma.monitor.update({
+    where: { id },
+    data: {
+      ...data,
+      config: data.config as object,
+      notifiers: { set: notifierIds.map(n => ({ id: n })) },
+      // Paused: no status. Resumed or retyped: start fresh (an open outage still resolves on the first success).
+      ...(pausing ? { status: 'PAUSED', failStreak: 0 } : resuming ? { status: 'UNKNOWN', failStreak: 0 } : {}),
+    },
+  })
+  await syncLocations(id, locations)
+  // Paused, resumed or retyped: every location starts fresh too (its streak belongs to the old state).
+  if (pausing || resuming || existing.type !== data.type) await prisma.monitorLocation.updateMany({ where: { monitorId: id }, data: { status: 'UNKNOWN', failStreak: 0 } })
+  if (pausing) await closeOutageOnPause({ id, name: data.name })
+}
+
+export async function deleteMonitor(m: { id: string, name: string }) {
+  // Resolve an open page first, so IRM isn't left firing for a monitor that no longer exists.
+  await closeOutageOnPause(m)
+  await prisma.monitor.delete({ where: { id: m.id } })
 }
 
 /** Pausing closes an open outage, and resolves its page if one went out. */
