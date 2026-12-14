@@ -26,6 +26,7 @@
 | PING | ICMP echo reply | host, count |
 
 Common: interval 15–60 s, timeout, `failThreshold` (consecutive failures before DOWN), enabled, public.
+Status page layout: optional `group` (section) and `position` (order). MINECRAFT `showPlayers`: `/api/status` adds `players: { online, max }` (from `lastMeta`) only while UP and not stale.
 
 Per-type config is stored as JSON and validated with zod (`server/checks/config.ts`) on write and before every check; invalid config is a failed check.
 PING uses the `ping` binary (in the image). HTTP `ignoreTls` relies on the Bun runtime (dev and prod both run on Bun).

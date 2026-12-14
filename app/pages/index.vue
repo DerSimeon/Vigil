@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { groupMonitors, overallStatus } from '../../shared/status-view'
+
 useSeoMeta({ title: 'Status', description: 'Current service status' })
 
 const { data, refresh } = await useFetch('/api/status')
@@ -33,15 +35,8 @@ const openIncidents = computed(() => (data.value?.incidents ?? []).filter(i => !
 const pastIncidents = computed(() => (data.value?.incidents ?? []).filter(i => i.resolvedAt))
 const maintenance = computed(() => data.value?.maintenance ?? [])
 
-const overall = computed(() => {
-  const list = monitors.value
-  const impacts = openIncidents.value.map(i => i.impact)
-  if (impacts.includes('CRITICAL') || list.some(m => m.status === 'DOWN' && !m.inMaintenance)) return { color: 'error' as const, text: 'Some systems are down' }
-  if (impacts.length || list.some(m => m.status === 'PENDING' && !m.inMaintenance)) return { color: 'warning' as const, text: 'Some systems are degraded' }
-  if (maintenance.value.some(m => m.active)) return { color: 'info' as const, text: 'Maintenance in progress' }
-  if (!list.length) return { color: 'neutral' as const, text: 'No public monitors yet' }
-  return { color: 'success' as const, text: 'All systems operational' }
-})
+const sections = computed(() => groupMonitors(monitors.value))
+const overall = computed(() => overallStatus(monitors.value, openIncidents.value.map(i => i.impact), maintenance.value.some(m => m.active)))
 
 const STATUS = {
   UP: { color: 'success', label: 'Operational' },
@@ -98,32 +93,36 @@ function barLabel(day: string, ratio: number | null) {
       <p v-if="m.description" class="text-toned whitespace-pre-line">{{ m.description }}</p>
     </section>
 
-    <ul v-if="monitors.length" class="divide-y divide-default rounded-lg border border-default">
-      <li v-for="m in monitors" :key="m.id" class="p-4 space-y-3">
-        <div class="flex items-center justify-between gap-4">
-          <span class="font-medium">{{ m.name }}</span>
-          <div class="flex items-center gap-3 text-sm">
-            <span v-if="m.uptime !== null" class="text-muted tabular-nums">{{ m.uptime.toFixed(2) }}%</span>
-            <UBadge v-if="m.inMaintenance" color="info" variant="subtle">Maintenance</UBadge>
-            <UBadge v-else :color="STATUS[m.status].color" variant="subtle">{{ STATUS[m.status].label }}</UBadge>
+    <section v-for="sec in sections" :key="sec.group ?? ''" class="space-y-2">
+      <h2 v-if="sec.group" class="text-sm font-semibold uppercase tracking-wide text-muted">{{ sec.group }}</h2>
+      <ul class="divide-y divide-default rounded-lg border border-default">
+        <li v-for="m in sec.monitors" :key="m.id" class="p-4 space-y-3">
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-medium">{{ m.name }}</span>
+            <div class="flex items-center gap-3 text-sm">
+              <span v-if="m.players" class="text-muted tabular-nums">{{ m.players.online }} / {{ m.players.max }} players</span>
+              <span v-if="m.uptime !== null" class="text-muted tabular-nums">{{ m.uptime.toFixed(2) }}%</span>
+              <UBadge v-if="m.inMaintenance" color="info" variant="subtle">Maintenance</UBadge>
+              <UBadge v-else :color="STATUS[m.status].color" variant="subtle">{{ STATUS[m.status].label }}</UBadge>
+            </div>
           </div>
-        </div>
-        <div class="flex h-8 gap-px" role="img" :aria-label="`${m.name}: daily uptime, last ${DAYS} days`">
-          <div
-            v-for="(b, i) in m.bars"
-            :key="b.day"
-            :title="barLabel(b.day, b.ratio)"
-            class="flex-1 rounded-[2px]"
-            :class="[barClass(b.ratio), { 'max-sm:hidden': i < DAYS - 30 }]"
-          />
-        </div>
-        <div class="flex justify-between text-xs text-dimmed">
-          <span class="sm:hidden">30 days ago</span>
-          <span class="max-sm:hidden">{{ DAYS }} days ago</span>
-          <span>Today</span>
-        </div>
-      </li>
-    </ul>
+          <div class="flex h-8 gap-px" role="img" :aria-label="`${m.name}: daily uptime, last ${DAYS} days`">
+            <div
+              v-for="(b, i) in m.bars"
+              :key="b.day"
+              :title="barLabel(b.day, b.ratio)"
+              class="flex-1 rounded-[2px]"
+              :class="[barClass(b.ratio), { 'max-sm:hidden': i < DAYS - 30 }]"
+            />
+          </div>
+          <div class="flex justify-between text-xs text-dimmed">
+            <span class="sm:hidden">30 days ago</span>
+            <span class="max-sm:hidden">{{ DAYS }} days ago</span>
+            <span>Today</span>
+          </div>
+        </li>
+      </ul>
+    </section>
 
     <section v-if="pastIncidents.length" class="space-y-3">
       <h2 class="text-lg font-semibold">Resolved in the last 7 days</h2>

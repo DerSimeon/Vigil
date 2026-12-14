@@ -108,6 +108,8 @@ Caddy and nginx connect to `127.0.0.1:3000`. Don't publish port 3000 on all inte
 3. **Monitors → New monitor:** pick a type, fill in the target, and press **Test check** before saving. Choose the notifiers it should alert, and turn on **Show on public status page** for monitors your players should see.
 4. Open `https://status.example.com/`. That's the page to share with your players.
 
+**Grouping the status page:** give monitors a **Group** (e.g. "Network") and a **Position** (lower first). Each group gets its own section, in the order of its lowest position; monitors without a group come last. Minecraft monitors have a **Show player count** switch: when on, the page shows players online / max while the server is up.
+
 ## Monitor types
 
 Every monitor has an interval (15–60 s), a timeout, and **Down after**: how many failed checks in a row before it counts as down and alerts. While it's failing but below that number, it shows as *pending*.
