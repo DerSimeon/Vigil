@@ -5,9 +5,9 @@ test('parseBrand: defaults', () => {
   expect(parseBrand({})).toEqual({ brand: { name: 'Vigil', colors: {}, colorMode: 'system', links: [] }, warnings: [] })
 })
 
-test('parseBrand: HavenBay values', () => {
-  const { brand, warnings } = parseBrand({ name: 'HavenBay', colorPrimary: '#D6B25E', colorBackground: '#1B3A5C', colorText: '#F5F2EA', colorMode: 'dark' })
-  expect(brand).toEqual({ name: 'HavenBay', colors: { primary: '#D6B25E', background: '#1B3A5C', text: '#F5F2EA' }, colorMode: 'dark', links: [] })
+test('parseBrand: Acme values', () => {
+  const { brand, warnings } = parseBrand({ name: 'Acme', colorPrimary: '#D6B25E', colorBackground: '#1B3A5C', colorText: '#F5F2EA', colorMode: 'dark' })
+  expect(brand).toEqual({ name: 'Acme', colors: { primary: '#D6B25E', background: '#1B3A5C', text: '#F5F2EA' }, colorMode: 'dark', links: [] })
   expect(warnings).toEqual([])
 })
 
@@ -18,8 +18,8 @@ test('parseBrand: bad colours dropped with warnings', () => {
 })
 
 test('parseBrand: links https only', () => {
-  const { brand, warnings } = parseBrand({ links: 'Website|https://havenbay.de, Bad|javascript:alert(1),Http|http://x.de' })
-  expect(brand.links).toEqual([{ label: 'Website', url: 'https://havenbay.de' }])
+  const { brand, warnings } = parseBrand({ links: 'Website|https://example.com, Bad|javascript:alert(1),Http|http://x.de' })
+  expect(brand.links).toEqual([{ label: 'Website', url: 'https://example.com' }])
   expect(warnings).toHaveLength(2)
 })
 

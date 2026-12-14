@@ -93,27 +93,27 @@ Optional. Without these, Vigil looks as it does out of the box. Changes apply on
 
 | Variable | Example | What it does |
 |---|---|---|
-| `NUXT_PUBLIC_BRAND_NAME` | `HavenBay` | Name in the headers and tab titles ("HavenBay Status"). |
+| `NUXT_PUBLIC_BRAND_NAME` | `Acme` | Name in the headers and tab titles ("Acme Status"). |
 | `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, active navigation. |
 | `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background. With a text colour too, borders and panels are mixed from both. |
 | `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | Text colour. |
 | `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light`, `dark` or `system` (default: the visitor's setting). Brand colours apply in both modes. |
-| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://havenbay.de,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
+| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://example.com,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
 
 Colours are `#rgb` or `#rrggbb`. Invalid values are skipped with a warning in the log. Up/down colours (green, amber, red) never change.
 
 For a logo, favicon or your own CSS, mount a folder at `/app/branding` (uncomment the line in `docker-compose.yml`) with any of: `logo.svg` or `logo.png` (both headers), `favicon.svg`, `favicon.png` or `favicon.ico`, and `custom.css` (loaded last on every page, for anything the variables don't cover).
 
-Example (HavenBay): navy background, sandgold buttons, warm white text, always dark, the lighthouse emblem as logo and favicon:
+Example (Acme): navy background, gold buttons, warm white text, always dark, your logo as logo and favicon:
 
 ```sh
-NUXT_PUBLIC_BRAND_NAME=HavenBay
+NUXT_PUBLIC_BRAND_NAME=Acme
 NUXT_PUBLIC_BRAND_COLOR_MODE=dark
 NUXT_PUBLIC_BRAND_COLOR_BACKGROUND=#1B3A5C
 NUXT_PUBLIC_BRAND_COLOR_PRIMARY=#D6B25E
 NUXT_PUBLIC_BRAND_COLOR_TEXT=#F5F2EA
-NUXT_PUBLIC_BRAND_LINKS=Website|https://havenbay.de
-# ./branding/logo.svg and ./branding/favicon.svg: the emblem
+NUXT_PUBLIC_BRAND_LINKS=Website|https://example.com
+# ./branding/logo.svg and ./branding/favicon.svg: your logo
 ```
 
 People on neither list can't log in. Changes to the lists apply at someone's next login, and immediately for their AI clients.
@@ -209,7 +209,7 @@ A monitor can be checked from Vigil and several workers at once. Pick them all u
 
 Each location counts its own failures against **Down after**. There is still one outage, one alert and one uptime number per monitor; the monitor page shows each location's own state. When a location reaches the server under a different address, set it per location (host and port, or the URL for HTTP). Postgres monitors use their one connection string everywhere.
 
-Example (HavenBay proxy): Minecraft monitor on `play.havenbay.de:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `haven-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
+Example (Acme proxy): Minecraft monitor on `play.example.com:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `game-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
 
 ## Connecting an AI (MCP)
 

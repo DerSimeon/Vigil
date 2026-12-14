@@ -5,7 +5,7 @@ Date: 2026-12-14. Status: draft for approval. Builds on `2026-12-13-worker-group
 ## Why
 
 One network hiccup between one checker and a server should not page anyone or turn the status page red.
-HavenBay wants the proxy checked from outside (Vigil) and inside (the worker on the `haven` network), and only
+Acme wants the proxy checked from outside (Vigil) and inside (the worker on the `internal` network), and only
 called down when **all** of them agree. Goal named by the user: **avoid false alarms**.
 
 ## Goals
@@ -71,7 +71,7 @@ called down when **all** of them agree. Goal named by the user: **avoid false al
    wipes the player count while the monitor is UP). `lastLatencyMs` / `lastMessage` = from the latest result that agrees
    with the overall status (ok while UP, failed while DOWN/PENDING); otherwise unchanged. Per-location values live on
    the location rows.
-7. Outage cause / alert text names the locations, e.g. `Down from all 2 locations — Vigil: Timed out after 10000 ms; Haven host: ECONNREFUSED`.
+7. Outage cause / alert text names the locations, e.g. `Down from all 2 locations — Vigil: Timed out after 10000 ms; Internal host: ECONNREFUSED`.
 
 ### The vote: `combine(rule, locations, now)`
 
@@ -105,12 +105,12 @@ called down when **all** of them agree. Goal named by the user: **avoid false al
   POSTGRES (its connection string is a secret; one per monitor). Vigil's location may have one too (uniform rule).
   Changing the monitor type clears all overrides. "Test check" uses the Vigil location's override when it has one.
 - Monitor detail page: a "Locations" table: location name, status (with No data for stale), last check, latency, message.
-- Dashboard: target line shows the monitor's own target, then `· via Vigil + Haven host` (location names).
+- Dashboard: target line shows the monitor's own target, then `· via Vigil + Internal host` (location names).
 - Workers page: monitor count = locations of that worker.
 
-### HavenBay setup (documented as README example)
+### Acme setup (documented as README example)
 
-Proxy: locations Vigil (public address, e.g. `play.havenbay.de:25565`) **and** the worker (`haven-proxy:25577`),
+Proxy: locations Vigil (public address, e.g. `play.example.com:25565`) **and** the worker (`game-proxy:25577`),
 rule **All**. Because each location checks its own host, a location needs its own host/port when inside and outside
 addresses differ.
 
@@ -129,7 +129,7 @@ type's host/port fields, or `url` for HTTP) overrides the monitor config for tha
 
 ## Docs
 
-README (multi-location + rule, HavenBay proxy example), SPEC (state machine section), UPGRADING (migration moves
+README (multi-location + rule, Acme proxy example), SPEC (state machine section), UPGRADING (migration moves
 `workerId` into locations; automatic).
 
 ## Left to the builder

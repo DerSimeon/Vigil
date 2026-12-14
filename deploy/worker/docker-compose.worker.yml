@@ -16,4 +16,4 @@ services:
 networks:
   internal:
     external: true
-    name: haven # the Docker network the checked services are in
+    name: internal # the Docker network the checked services are in

@@ -46,7 +46,7 @@
 - `locationTargetSchema(type: MonitorType)`: zod object of the allowed override fields, all optional, `.strict()`; POSTGRES → `z.object({}).strict()`.
 - `locationConfig(type: MonitorType, config: Record<string, unknown>, target: Record<string, unknown> | null): Record<string, unknown>` → `{ ...config, ...target }` (only allowed keys).
 
-- [ ] **Step 1: Failing tests:** All truth table: [UP, DOWN] → UP; [DOWN, DOWN] → DOWN; [DOWN, PENDING] → PENDING. Any: [UP, DOWN] → DOWN; [UP, PENDING] → PENDING; [UP, UP] → UP. `combine: stale voter ignored`: All [UP fresh, DOWN stale] → UP and [DOWN fresh, UP stale] → DOWN. Never-checked only → UNKNOWN. `overallTransition`: (UP, DOWN) → DOWN 'down'; (DOWN, PENDING) → DOWN null; (DOWN, UP) → UP 'up'; (UP, UNKNOWN) → UP null; (PENDING, UP) → UP null. `uptimeOk`: ALL false+true → true, ANY false+true → false, ALL false+false → false. `locationTargetSchema rejects fields of other types`: TCP `{ url }` fails, PING `{ port: 1 }` fails, POSTGRES `{ host: 'x' }` fails, MINECRAFT `{ host: 'haven-proxy', port: 25577 }` passes. `locationConfig` merges target over config.
+- [ ] **Step 1: Failing tests:** All truth table: [UP, DOWN] → UP; [DOWN, DOWN] → DOWN; [DOWN, PENDING] → PENDING. Any: [UP, DOWN] → DOWN; [UP, PENDING] → PENDING; [UP, UP] → UP. `combine: stale voter ignored`: All [UP fresh, DOWN stale] → UP and [DOWN fresh, UP stale] → DOWN. Never-checked only → UNKNOWN. `overallTransition`: (UP, DOWN) → DOWN 'down'; (DOWN, PENDING) → DOWN null; (DOWN, UP) → UP 'up'; (UP, UNKNOWN) → UP null; (PENDING, UP) → UP null. `uptimeOk`: ALL false+true → true, ANY false+true → false, ALL false+false → false. `locationTargetSchema rejects fields of other types`: TCP `{ url }` fails, PING `{ port: 1 }` fails, POSTGRES `{ host: 'x' }` fails, MINECRAFT `{ host: 'game-proxy', port: 25577 }` passes. `locationConfig` merges target over config.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** PASS + typecheck.
 - [ ] **Step 5:** Commit `Add pure multi-location vote, transition and override helpers`.
 
@@ -96,15 +96,15 @@
 - "Down when" (`USelect`), only with 2+ locations: `All online locations report down (fewer false alarms)` / `Any location reports down`.
 - Test check: enabled only if Vigil is selected; sends Vigil's target; note otherwise `Runs on the workers; save and watch the result.`
 - Detail page: "Locations" table (name, status badge with No data for stale, last check relative, latency, message).
-- Dashboard target line: `<target> · via Vigil + Haven host`.
+- Dashboard target line: `<target> · via Vigil + Internal host`.
 
 - [ ] **Step 1:** Implement. **Step 2:** typecheck + tests PASS.
-- [ ] **Step 3: Runtime (after go):** create a Minecraft monitor with Vigil (`play.example:25565`) + worker (`haven-proxy:25577`), rule All; reopen edit form: values and overrides persist; switch type → overrides gone.
+- [ ] **Step 3: Runtime (after go):** create a Minecraft monitor with Vigil (`play.example:25565`) + worker (`game-proxy:25577`), rule All; reopen edit form: values and overrides persist; switch type → overrides gone.
 - [ ] **Step 4:** Commit `Monitor form and API for locations, overrides and the down rule`.
 
 ### Task 5: Docs and final verification
 
-**Files:** `README.md` (section "Checking from several locations", HavenBay proxy example), `SPEC.md` (state machine: locations + rule), `UPGRADING.md` (migration converts worker assignment into locations; automatic)
+**Files:** `README.md` (section "Checking from several locations", Acme proxy example), `SPEC.md` (state machine: locations + rule), `UPGRADING.md` (migration converts worker assignment into locations; automatic)
 
 - [ ] **Step 1:** Write docs. **Step 2:** `bun test test/`, `bun run typecheck`, `docker build .` PASS.
 - [ ] **Step 3:** Commit `Document multi-location checks`.

@@ -4,8 +4,8 @@ import { configSchemas, monitorDefaults, monitorSchema } from '../shared/monitor
 const base = { ...monitorDefaults, name: 'Prod', type: 'MINECRAFT' as const }
 
 test('monitorSchema accepts new fields', () => {
-  const m = monitorSchema.parse({ ...base, group: '  HavenBay Network ', position: 2 })
-  expect(m.group).toBe('HavenBay Network')
+  const m = monitorSchema.parse({ ...base, group: '  Game Network ', position: 2 })
+  expect(m.group).toBe('Game Network')
   expect(m.position).toBe(2)
 })
 
@@ -22,7 +22,7 @@ test('position 1001 rejected', () => {
 })
 
 test('MINECRAFT showPlayers defaults to false', () => {
-  expect(configSchemas.MINECRAFT.parse({ host: 'haven-prod' }).showPlayers).toBe(false)
+  expect(configSchemas.MINECRAFT.parse({ host: 'game-prod' }).showPlayers).toBe(false)
 })
 
 test('safeUnsealConfig: unreadable secret gives null instead of throwing', async () => {

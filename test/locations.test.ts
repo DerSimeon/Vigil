@@ -47,13 +47,13 @@ test('locationTargetSchema rejects fields of other types', () => {
   expect(locationTargetSchema('TCP').safeParse({ url: 'https://x' }).success).toBe(false)
   expect(locationTargetSchema('PING').safeParse({ port: 1 }).success).toBe(false)
   expect(locationTargetSchema('POSTGRES').safeParse({ host: 'x' }).success).toBe(false)
-  expect(locationTargetSchema('MINECRAFT').safeParse({ host: 'haven-proxy', port: 25577 }).success).toBe(true)
+  expect(locationTargetSchema('MINECRAFT').safeParse({ host: 'game-proxy', port: 25577 }).success).toBe(true)
   expect(locationTargetSchema('HTTP').safeParse({ url: 'ftp://x' }).success).toBe(false)
 })
 
 test('locationConfig merges the override over the monitor config', () => {
-  expect(locationConfig('MINECRAFT', { host: 'play.havenbay.de', port: 25565, showPlayers: true }, { host: 'haven-proxy', port: 25577 }))
-    .toEqual({ host: 'haven-proxy', port: 25577, showPlayers: true })
+  expect(locationConfig('MINECRAFT', { host: 'play.example.com', port: 25565, showPlayers: true }, { host: 'game-proxy', port: 25577 }))
+    .toEqual({ host: 'game-proxy', port: 25577, showPlayers: true })
   expect(locationConfig('TCP', { host: 'a', port: 1 }, null)).toEqual({ host: 'a', port: 1 })
 })
 
@@ -63,7 +63,7 @@ test('cleanTarget drops empty fields and rejects other types\' fields', () => {
 })
 
 test('cleanTarget keeps an override entered for the new type on a type change', () => {
-  expect(cleanTarget('HTTP', { url: 'http://haven-web:8080' })).toEqual({ target: { url: 'http://haven-web:8080' } })
+  expect(cleanTarget('HTTP', { url: 'http://game-web:8080' })).toEqual({ target: { url: 'http://game-web:8080' } })
 })
 
 test('savedLocations clears a hidden override (lone Vigil location)', () => {

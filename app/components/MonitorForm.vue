@@ -132,7 +132,7 @@ async function test() {
             <USelect v-model="state.config.method" :items="['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']" class="w-full" />
           </UFormField>
           <UFormField label="URL" name="config.url" required>
-            <UInput v-model="state.config.url" type="url" placeholder="https://havenbay.de" class="w-full font-mono" />
+            <UInput v-model="state.config.url" type="url" placeholder="https://example.com" class="w-full font-mono" />
           </UFormField>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -167,7 +167,7 @@ async function test() {
       <template v-else>
         <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
           <UFormField label="Host" name="config.host" required>
-            <UInput v-model="state.config.host" :placeholder="state.type === 'MINECRAFT' ? 'play.havenbay.de' : 'havenbay.de'" class="w-full font-mono" />
+            <UInput v-model="state.config.host" :placeholder="state.type === 'MINECRAFT' ? 'play.example.com' : 'example.com'" class="w-full font-mono" />
           </UFormField>
           <UFormField v-if="state.type !== 'PING'" label="Port" name="config.port" required>
             <UInputNumber v-model="state.config.port" :min="1" :max="65535" :format-options="{ useGrouping: false }" class="w-full" />

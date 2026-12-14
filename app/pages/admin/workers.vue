@@ -67,7 +67,7 @@ const compose = computed(() => created.value && `services:
 networks:
   internal:
     external: true
-    name: haven # the Docker network of the services to check`)
+    name: internal # the Docker network of the services to check`)
 
 async function copy(text: string) {
   await navigator.clipboard.writeText(text)
