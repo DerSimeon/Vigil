@@ -64,6 +64,10 @@ Monitors in an active maintenance window: no alerts, checks not counted in `Dail
 - Permissions follow the user's role, re-read from the allowlist on every request: viewers get read tools, editors also write tools.
 - Read: `list_monitors`, `get_downtime`, `list_incidents`, `list_maintenance`. Write: `create_incident`, `update_incident`, `schedule_maintenance`, `update_maintenance`, `end_maintenance` (each with `announce`).
 
+## Branding
+- Env `NUXT_PUBLIC_BRAND_*` (name, primary/background/text colour, colour mode, links), parsed by `shared/branding.ts`; invalid values are dropped with a log warning. Applied as Nuxt UI CSS variables in both modes; status colours never change.
+- Folder `/app/branding` (`VIGIL_BRANDING_DIR`): `logo.svg|png`, `favicon.svg|png|ico`, `custom.css`, served at `/branding/<file>` from a fixed allowlist. Read once per process: restart to apply.
+
 ## Data retention
 - `CheckResult` raw rows: kept 30 days (deleted by an hourly cleanup job in the same scheduler).
 - `DailyStat` rollup per monitor per day (up/total/avg latency): kept forever and drives the 90-day status bars.
