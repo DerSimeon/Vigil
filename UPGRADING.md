@@ -84,6 +84,10 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.2.2 (MCP sign-in fix)
+
+No database migration. Nothing to do: pull the new image and restart.
+
 ### 0.2.1 (worker healthcheck)
 
 No database migration. If you run a worker, add its healthcheck to the worker's compose file, as in [`deploy/worker/docker-compose.worker.yml`](deploy/worker/docker-compose.worker.yml). Without it the worker inherits the app's healthcheck and always shows as unhealthy:
