@@ -3,7 +3,7 @@ import * as z from 'zod'
 const body = z.object({
   request: z.record(z.string(), z.string()),
   approve: z.boolean(),
-  days: z.number().int().refine(d => (GRANT_DAYS as readonly number[]).includes(d)).default(30),
+  days: z.number().int().refine(d => GRANT_DAYS.some(g => g === d)).default(30),
 })
 
 /** The user's decision on the consent page. Returns the URL to send the browser to (code or access_denied). */
