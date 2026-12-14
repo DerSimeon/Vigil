@@ -93,27 +93,27 @@ Optional. Without these, Vigil looks as it does out of the box. Changes apply on
 
 | Variable | Example | What it does |
 |---|---|---|
-| `NUXT_PUBLIC_BRAND_NAME` | `HavenBay` | Name in the headers and tab titles ("HavenBay Status"). |
+| `NUXT_PUBLIC_BRAND_NAME` | `Acme` | Name in the headers and tab titles ("Acme Status"). |
 | `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, active navigation. |
 | `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background. With a text colour too, borders and panels are mixed from both. |
 | `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | Text colour. |
 | `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light`, `dark` or `system` (default: the visitor's setting). Brand colours apply in both modes. |
-| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://havenbay.de,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
+| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://example.com,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
 
 Colours are `#rgb` or `#rrggbb`. Invalid values are skipped with a warning in the log. Up/down colours (green, amber, red) never change.
 
 For a logo, favicon or your own CSS, mount a folder at `/app/branding` (uncomment the line in `docker-compose.yml`) with any of: `logo.svg` or `logo.png` (both headers), `favicon.svg`, `favicon.png` or `favicon.ico`, and `custom.css` (loaded last on every page, for anything the variables don't cover).
 
-Example (HavenBay): navy background, sandgold buttons, warm white text, always dark, the lighthouse emblem as logo and favicon:
+Example (Acme): navy background, gold buttons, warm white text, always dark, your logo as logo and favicon:
 
 ```sh
-NUXT_PUBLIC_BRAND_NAME=HavenBay
+NUXT_PUBLIC_BRAND_NAME=Acme
 NUXT_PUBLIC_BRAND_COLOR_MODE=dark
 NUXT_PUBLIC_BRAND_COLOR_BACKGROUND=#1B3A5C
 NUXT_PUBLIC_BRAND_COLOR_PRIMARY=#D6B25E
 NUXT_PUBLIC_BRAND_COLOR_TEXT=#F5F2EA
-NUXT_PUBLIC_BRAND_LINKS=Website|https://havenbay.de
-# ./branding/logo.svg and ./branding/favicon.svg: the emblem
+NUXT_PUBLIC_BRAND_LINKS=Website|https://example.com
+# ./branding/logo.svg and ./branding/favicon.svg: your logo
 ```
 
 People on neither list can't log in. Changes to the lists apply at someone's next login, and immediately for their AI clients.
@@ -182,6 +182,10 @@ The worker needs no open port, no VPN, no database and no encryption key: only V
        image: ghcr.io/dersimeon/vigil:latest
        command: ["bun", ".output/worker.mjs"]
        restart: unless-stopped
+       healthcheck:
+         test: ["CMD", "bun", ".output/worker.mjs", "--healthcheck"]
+         interval: 30s
+         start_period: 30s
        environment:
          VIGIL_URL: https://status.example.com
          VIGIL_WORKER_TOKEN: vgw_...
@@ -198,6 +202,8 @@ If no results arrive from a worker for 90 seconds, Vigil sends one "worker stopp
 
 Tip: keep the check that players depend on from outside (e.g. the proxy's public address) on Vigil itself. If the whole host goes down, the worker goes silent, but that check turns red.
 
+**Health:** `bun .output/worker.mjs --healthcheck` exits 0 when the worker has reached Vigil in the last 90 seconds, otherwise 1 (with the reason). The template uses it as the container's healthcheck, so `docker ps` shows a worker that can't reach Vigil, or whose token was revoked, as unhealthy. Set the healthcheck in the worker's compose file: the image's built-in one checks the Vigil app and always fails for a worker. The heartbeat is a file in the temp folder; set `VIGIL_WORKER_HEALTH_FILE` to move it.
+
 Deleting a worker revokes its token. Monitors that only it checked are then checked by Vigil again.
 
 ### Checking from several locations
@@ -209,7 +215,7 @@ A monitor can be checked from Vigil and several workers at once. Pick them all u
 
 Each location counts its own failures against **Down after**. There is still one outage, one alert and one uptime number per monitor; the monitor page shows each location's own state. When a location reaches the server under a different address, set it per location (host and port, or the URL for HTTP). Postgres monitors use their one connection string everywhere.
 
-Example (HavenBay proxy): Minecraft monitor on `play.havenbay.de:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `haven-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
+Example (Acme proxy): Minecraft monitor on `play.example.com:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `game-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
 
 ## Connecting an AI (MCP)
 
@@ -270,6 +276,6 @@ bun run dev                        # http://localhost:3000
 ## Limits
 
 - **One instance.** The checks run inside the app. Two app containers would run every check and send every alert twice.
-- **One location per monitor.** Each monitor is checked from Vigil or from one worker. If that network fails, its monitors look down (or show No data, for a worker).
+- **A location only votes while it reports.** A monitor checked only from a worker shows No data while that worker can't reach Vigil. Add Vigil or a second worker as a location to keep a vote.
 - **Raw check results are kept 30 days.** Daily uptime totals are kept forever.
 - **Ping** needs the container's raw-socket permission, which Docker grants by default. It fails if you drop `NET_RAW`.

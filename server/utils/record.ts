@@ -67,7 +67,7 @@ export async function recordResult(loc: LocationWithMonitor, r: CheckResult, at:
   }
 }
 
-/** "Timed out" for one location; "Down from all 2 locations: Vigil: …; Haven host: …" for several. */
+/** "Timed out" for one location; "Down from all 2 locations: Vigil: …; Internal host: …" for several. */
 function downCause(rule: string, voters: { status: string, lastMessage: string | null, worker: { name: string } | null }[]) {
   const down = voters.filter(l => l.status === 'DOWN')
   const line = (l: (typeof down)[number]) => `${l.worker?.name ?? 'Vigil'}: ${l.lastMessage ?? 'check failed'}`

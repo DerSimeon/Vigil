@@ -60,6 +60,10 @@ const compose = computed(() => created.value && `services:
     image: ghcr.io/dersimeon/vigil:latest
     command: ["bun", ".output/worker.mjs"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bun", ".output/worker.mjs", "--healthcheck"]
+      interval: 30s
+      start_period: 30s
     environment:
       VIGIL_URL: ${import.meta.client ? window.location.origin : ''}
       VIGIL_WORKER_TOKEN: ${created.value.token}
@@ -67,7 +71,7 @@ const compose = computed(() => created.value && `services:
 networks:
   internal:
     external: true
-    name: haven # the Docker network of the services to check`)
+    name: internal # the Docker network of the services to check`)
 
 async function copy(text: string) {
   await navigator.clipboard.writeText(text)
@@ -92,7 +96,7 @@ async function remove() {
     <div class="flex items-center justify-between gap-4">
       <div>
         <h1 class="text-xl font-semibold">Workers</h1>
-        <p class="text-sm text-muted">Run checks inside networks Vigil can't reach. Pick one per monitor under "Checked from".</p>
+        <p class="text-sm text-muted">Run checks inside networks Vigil can't reach. Add them to monitors under "Checked from".</p>
       </div>
       <UButton v-if="editor && workers.length" icon="i-lucide-plus" @click="edit()">New worker</UButton>
     </div>

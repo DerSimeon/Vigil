@@ -4,21 +4,21 @@ Date: 2026-12-13. Status: draft for approval.
 
 ## Why
 
-HavenBay runs its whole game stack on one Chronos host, in a Docker network called `haven`:
-Velocity proxy (`haven-proxy`, public on 25565), subservers Limbo / Dev / Prod (`haven-limbo`,
-`haven-dev`, `haven-prod`, port 25565 inside the network), Postgres (`haven-postgres-db:5432`),
+Acme runs its whole game stack on one Chronos host, in a Docker network called `internal`:
+Velocity proxy (`game-proxy`, public on 25565), subservers Limbo / Dev / Prod (`game-limbo`,
+`game-dev`, `game-prod`, port 25565 inside the network), Postgres (`game-postgres-db:5432`),
 OpenObserve, a Discord bot. Only the proxy, Chronos and OpenObserve are reachable from outside.
 Vigil runs on a different host on purpose, so the status page survives when the game host dies.
 Vigil today runs every check from its own container, so it cannot see the subservers or Postgres.
 
 Players should see each server (Proxy, Limbo, Dev, Prod) separately on the status page, and the page
-should look like HavenBay, not like a generic tool.
+should look like Acme, not like a generic tool.
 
 ## Goals
 
-1. **Remote worker**: a small process inside the `haven` network runs checks for monitors assigned to it
+1. **Remote worker**: a small process inside the `internal` network runs checks for monitors assigned to it
    and reports results to Vigil. Vigil keeps all state, alerting, outages and uptime logic.
-2. **Groups on the status page**: monitors can be put in a named group (e.g. "HavenBay Network") and
+2. **Groups on the status page**: monitors can be put in a named group (e.g. "Game Network") and
    ordered; the public page shows one section per group.
 3. **Player counts**: per Minecraft monitor, a switch decides whether the public page shows players online / max.
 4. **Branding**: name, colours, logo, favicon, links and an optional custom stylesheet, configured by env vars
@@ -29,7 +29,7 @@ should look like HavenBay, not like a generic tool.
 - No parent/child monitors. A down Prod shows only Prod as down; the proxy and others are unaffected (user's rule).
 - No admin UI for branding, no uploads (user picked env + mounted folder).
 - No multi-region / "check from several workers and vote".
-- No Tailscale/VPN. Considered and dropped: a tunnel can route to the `haven` subnet but cannot resolve Docker
+- No Tailscale/VPN. Considered and dropped: a tunnel can route to the `internal` subnet but cannot resolve Docker
   container names, and container IPs change whenever Chronos recreates a container.
 
 ## Anti-goals (would be a failure even if it works)
@@ -43,7 +43,7 @@ should look like HavenBay, not like a generic tool.
 
 | | Approach | Trade-off | Picked |
 |---|---|---|---|
-| Reach internal services | **Worker container on `haven` network**, pulls its monitors and pushes results over HTTPS | New code (API + worker entry), but resolves Docker names, outbound-only, no VPN | **yes** |
+| Reach internal services | **Worker container on `internal` network**, pulls its monitors and pushes results over HTTPS | New code (API + worker entry), but resolves Docker names, outbound-only, no VPN | **yes** |
 | | Tailscale subnet router | No code, but no Docker DNS; container IPs unstable across recreates | no |
 | | Move Vigil onto the game host | No code, but the status page dies with the host | no |
 | Branding config | **Env vars + mounted `branding/` folder** | Restart to change; tiny code; matches existing `.env` config | **yes** (user) |
@@ -83,12 +83,12 @@ should look like HavenBay, not like a generic tool.
 - Same Docker image, different command: `bun .output/worker.mjs`. Built in the Dockerfile with
   `bun build worker/index.ts --target bun --outfile .output/worker.mjs`, importing `server/checks` directly
   (no Nuxt, no Prisma).
-- Env: `VIGIL_URL` (e.g. `https://status.havenbay.de`), `VIGIL_WORKER_TOKEN`.
+- Env: `VIGIL_URL` (e.g. `https://status.example.com`), `VIGIL_WORKER_TOKEN`.
 - Loop: fetch monitors every 30 s; schedule each by its interval exactly like the local scheduler (one run at a time per
   monitor, next run planned from the start); post each result as soon as it is done. If a post fails, drop it and log
   (no buffering: a stale result replayed later would be misleading).
-- HavenBay deploys it as a Chronos stack on the `haven` network (and on `pg-ed8b7df4-*` networks if needed to reach
-  Postgres — currently Postgres is on `haven`, so not needed).
+- Acme deploys it as a Chronos stack on the `internal` network (and on `pg-ed8b7df4-*` networks if needed to reach
+  Postgres — currently Postgres is on `internal`, so not needed).
 
 **Worker offline / stale results** (decided after review)
 - Liveness comes from **results only**. `lastSeenAt` is updated by `POST /api/worker/results`, not by polling,
@@ -131,12 +131,12 @@ should look like HavenBay, not like a generic tool.
 
 | Variable | Example | Effect |
 |---|---|---|
-| `NUXT_PUBLIC_BRAND_NAME` | `HavenBay` | Page title ("HavenBay Status"), header text, admin header, `<title>` |
+| `NUXT_PUBLIC_BRAND_NAME` | `Acme` | Page title ("Acme Status"), header text, admin header, `<title>` |
 | `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | `--ui-primary` (buttons, links, focus) |
 | `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | `--ui-bg` and derived elevated/border shades |
 | `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | `--ui-text` and derived muted/dimmed shades |
 | `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light` / `dark` / `system` (default `system`). Brand colours, when set, apply in **both** modes (a brand is one look); a forced mode just fixes Nuxt UI's own light/dark styles |
-| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://havenbay.de,Discord\|https://discord.gg/x` | Links in the public header/footer (https only) |
+| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://example.com,Discord\|https://discord.gg/x` | Links in the public header/footer (https only) |
 
 Colour values are validated (`#rgb`/`#rrggbb`); invalid ones are ignored with a startup warning.
 Status colours (success/warning/error/info) are never overridden by brand settings.
@@ -147,8 +147,8 @@ Status colours (success/warning/error/info) are never overridden by brand settin
 route with a fixed filename allowlist (no path traversal), correct content types, short cache. Vigil checks once at
 startup which files exist; restart to pick up changes (same as env).
 
-**HavenBay setup** (documented in README as the example): name `HavenBay`, mode `dark`, background navy `#1B3A5C`,
-primary sandgold `#D6B25E`, text warm white `#F5F2EA`, logo = `haven-bay-emblem.svg` (sandgold/white, made for dark
+**Acme setup** (documented in README as the example): name `Acme`, mode `dark`, background navy `#1B3A5C`,
+primary gold `#D6B25E`, text warm white `#F5F2EA`, logo = `logo.svg` (gold/white, made for dark
 backgrounds) also as favicon.
 
 ## Docs to update

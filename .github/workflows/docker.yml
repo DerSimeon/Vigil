@@ -1,7 +1,7 @@
 name: CI
 
 # One image build per commit:
-# - Pushes that only touch docs, proxy templates or compose files build nothing.
+# - Pushes that only touch docs, proxy templates or compose files build nothing (in PRs: checks are skipped too).
 # - A newer push to the same branch cancels the older run.
 # - A commit that already has an image (main and a release tag on the same commit) gets re-tagged,
 #   not built again, whichever run gets there second. Run it by hand to force a fresh build.
@@ -39,12 +39,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # paths-ignore on pull_request looks at the whole PR, so a docs-only push to a PR with code still runs.
+      # Skip the work when this push itself only touched ignored files; the job still passes for branch protection.
+      - name: Skip docs-only pushes to a pull request
+        id: docs
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          git fetch -q --depth=100 origin "$BEFORE" "$AFTER" || exit 0 # can't tell (force push, fork): run everything
+          changed=$(git diff --name-only "$BEFORE" "$AFTER") || exit 0
+          if [ -n "$changed" ] && ! grep -vqE '\.md$|^deploy/|^\.env\.example$|^docker-compose[^/]*\.yml$' <<< "$changed"; then
+            echo "Only docs changed in this push, skipping checks."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: oven-sh/setup-bun@v2
+        if: steps.docs.outputs.skip != 'true'
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+        if: steps.docs.outputs.skip != 'true'
       - run: bun run typecheck
+        if: steps.docs.outputs.skip != 'true'
       - run: bun run test
+        if: steps.docs.outputs.skip != 'true'
 
   image:
     needs: check

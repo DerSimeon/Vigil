@@ -3,8 +3,8 @@ import { groupMonitors, overallStatus, publicMonitor } from '../shared/status-vi
 
 const now = 1_000_000_000
 const mc = {
-  id: 'p', name: 'Prod', type: 'MINECRAFT', status: 'UP', group: 'HavenBay Network', position: 1, intervalSec: 60,
-  lastCheckedAt: new Date(now - 10_000), config: { host: 'haven-prod', port: 25565, showPlayers: true },
+  id: 'p', name: 'Prod', type: 'MINECRAFT', status: 'UP', group: 'Game Network', position: 1, intervalSec: 60,
+  lastCheckedAt: new Date(now - 10_000), config: { host: 'game-prod', port: 25565, showPlayers: true },
   lastMeta: { playersOnline: 142, playersMax: 500, version: 'Paper 1.21.4', protocol: 769 }, dailyStats: [], inMaintenance: false,
 }
 
@@ -21,7 +21,7 @@ test('players hidden when switch off, DOWN, stale or not Minecraft', () => {
 
 test('publicMonitor never exposes config, meta or version', () => {
   const out = JSON.stringify(publicMonitor(mc, now))
-  for (const leak of ['config', 'lastMeta', 'Paper', 'haven-prod', 'protocol', 'intervalSec']) expect(out).not.toContain(leak)
+  for (const leak of ['config', 'lastMeta', 'Paper', 'game-prod', 'protocol', 'intervalSec']) expect(out).not.toContain(leak)
 })
 
 test('stale monitor shows UNKNOWN', () => {

@@ -68,10 +68,10 @@
 - Produces (zod): `monitorSchema` gains `workerId: z.string().nullable()`, `group: z.string().trim().max(80).nullable()` (empty string → `null` via transform), `position: z.number().int().min(-1000).max(1000)`. `monitorDefaults` gains `workerId: null, group: null, position: 0`. `configSchemas.MINECRAFT` gains `showPlayers: z.boolean().default(false)`; `configDefaults.MINECRAFT.showPlayers = false`.
 
 - [ ] **Step 1: Write failing tests** in `test/monitor-config.test.ts`:
-  - `monitorSchema accepts new fields`: parse `{...monitorDefaults, name: 'Prod', type: 'MINECRAFT', group: '  HavenBay Network ', position: 2, workerId: 'w1'}` → `group === 'HavenBay Network'`, `position === 2`.
+  - `monitorSchema accepts new fields`: parse `{...monitorDefaults, name: 'Prod', type: 'MINECRAFT', group: '  Game Network ', position: 2, workerId: 'w1'}` → `group === 'Game Network'`, `position === 2`.
   - `empty group becomes null`: `group: ''` → `null`.
   - `group longer than 80 rejected`, `position 1001 rejected`.
-  - `MINECRAFT showPlayers defaults to false`: `configSchemas.MINECRAFT.parse({ host: 'haven-prod' }).showPlayers === false`.
+  - `MINECRAFT showPlayers defaults to false`: `configSchemas.MINECRAFT.parse({ host: 'game-prod' }).showPlayers === false`.
 - [ ] **Step 2:** `bun test test/monitor-config.test.ts` → FAIL.
 - [ ] **Step 3:** Update `prisma/schema.prisma` and `shared/monitor-config.ts` as in Interfaces; run the migrate command; `readMonitorInput` passes the new fields through (if `workerId` is non-null, verify it exists, else 422 `workerId: Unknown worker`).
 - [ ] **Step 4:** `bun test test/` and `bun run typecheck` → PASS.
@@ -151,7 +151,7 @@
 **Files:**
 - Create: `worker/index.ts`
 - Modify: `Dockerfile` (build stage: after `bun run build`, `bun build worker/index.ts --target bun --outfile .output/worker.mjs`), `package.json` (script `worker: bun worker/index.ts`), `README.md` (new section "Worker: checking private networks"), `SPEC.md` (worker + offline/stale rules)
-- Create: `deploy/worker/docker-compose.worker.yml` (service `vigil-worker`, image `ghcr.io/dersimeon/vigil:${VIGIL_TAG:-latest}`, `command: ["bun", ".output/worker.mjs"]`, env `VIGIL_URL`, `VIGIL_WORKER_TOKEN`, `restart: unless-stopped`, external network placeholder `haven`)
+- Create: `deploy/worker/docker-compose.worker.yml` (service `vigil-worker`, image `ghcr.io/dersimeon/vigil:${VIGIL_TAG:-latest}`, `command: ["bun", ".output/worker.mjs"]`, env `VIGIL_URL`, `VIGIL_WORKER_TOKEN`, `restart: unless-stopped`, external network placeholder `internal`)
 
 **Interfaces:**
 - Consumes: `runCheck` (`server/checks`), `WorkerMonitor`, `workerResultsSchema` shape (`shared/worker-api.ts`).
@@ -200,7 +200,7 @@
 
 **Files:**
 - Create: `shared/branding.ts`, `server/api/branding.get.ts`, `server/routes/branding/[file].get.ts`, `app/composables/useBrand.ts`
-- Modify: `nuxt.config.ts` (`runtimeConfig.public.brand: { name: '', colorPrimary: '', colorBackground: '', colorText: '', colorMode: '', links: '' }`), `app/app.vue`, `app/layouts/admin.vue`, `app/pages/index.vue`, `docker-compose.yml` (commented `# - ./branding:/app/branding:ro`), `.env.example`, `README.md` (branding table + HavenBay example), `UPGRADING.md` (new migration, additive)
+- Modify: `nuxt.config.ts` (`runtimeConfig.public.brand: { name: '', colorPrimary: '', colorBackground: '', colorText: '', colorMode: '', links: '' }`), `app/app.vue`, `app/layouts/admin.vue`, `app/pages/index.vue`, `docker-compose.yml` (commented `# - ./branding:/app/branding:ro`), `.env.example`, `README.md` (branding table + Acme example), `UPGRADING.md` (new migration, additive)
 - Test: `test/branding.test.ts`
 
 **Interfaces:**
@@ -214,9 +214,9 @@
 - `app.vue`: `useHead` — `titleTemplate: t => t ? \`${t} · ${name}\` : name`, favicon link, `custom.css` link (last), and a `<style>` setting on `:root, .dark` the variables `--ui-primary`, `--ui-bg`, `--ui-text` plus derived `--ui-bg-muted/elevated/accented`, `--ui-border/-muted/-accented`, `--ui-text-muted/dimmed/toned/highlighted` (derivation via `color-mix` left to builder) for the colours that are set. If `colorMode !== 'system'`, set `useColorMode().preference`.
 - Public page title `<name> Status` with logo (height 32) left of it; links row in header. Admin header: logo + name instead of `Vigil`.
 
-- [ ] **Step 1: Failing tests:** `parseBrand({})` → name `Vigil`, no colours, `system`, no links, no warnings. `parseBrand({ colorPrimary: '#D6B25E', colorBackground: 'navy', colorText: '#12345' })` → only primary, 2 warnings. `links: 'Website|https://havenbay.de,Bad|javascript:alert(1),Http|http://x.de'` → one link. `colorMode: 'DARK'` → `dark` (case-insensitive); `colorMode: 'blue'` → `system`. `brandingFile allowlist`: `logo.svg` → `image/svg+xml`; `../.env`, `logo.exe`, `LOGO.SVG`, `` → null.
+- [ ] **Step 1: Failing tests:** `parseBrand({})` → name `Vigil`, no colours, `system`, no links, no warnings. `parseBrand({ colorPrimary: '#D6B25E', colorBackground: 'navy', colorText: '#12345' })` → only primary, 2 warnings. `links: 'Website|https://example.com,Bad|javascript:alert(1),Http|http://x.de'` → one link. `colorMode: 'DARK'` → `dark` (case-insensitive); `colorMode: 'blue'` → `system`. `brandingFile allowlist`: `logo.svg` → `image/svg+xml`; `../.env`, `logo.exe`, `LOGO.SVG`, `` → null.
 - [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS + typecheck.
-- [ ] **Step 5:** Manual with HavenBay values: copy `F:\Development 2026\Haven-Bay\teaser\logo\haven-bay-emblem.svg` to `./branding/logo.svg` and `./branding/favicon.svg` (dev: `VIGIL_BRANDING_DIR=./branding`), env `NUXT_PUBLIC_BRAND_NAME=HavenBay`, `..._COLOR_MODE=dark`, `..._COLOR_BACKGROUND=#1B3A5C`, `..._COLOR_PRIMARY=#D6B25E`, `..._COLOR_TEXT=#F5F2EA`. Check public page + admin: navy, sandgold buttons, warm-white text, status badges still green/amber/red, text contrast readable (muted text ≥ 4.5:1 on navy). Unset all → looks exactly like before. Add `branding/` to `.gitignore`.
+- [ ] **Step 5:** Manual with Acme values: copy `branding/logo.svg` to `./branding/logo.svg` and `./branding/favicon.svg` (dev: `VIGIL_BRANDING_DIR=./branding`), env `NUXT_PUBLIC_BRAND_NAME=Acme`, `..._COLOR_MODE=dark`, `..._COLOR_BACKGROUND=#1B3A5C`, `..._COLOR_PRIMARY=#D6B25E`, `..._COLOR_TEXT=#F5F2EA`. Check public page + admin: navy, gold buttons, warm-white text, status badges still green/amber/red, text contrast readable (muted text ≥ 4.5:1 on navy). Unset all → looks exactly like before. Add `branding/` to `.gitignore`.
 - [ ] **Step 6:** Commit `Configurable branding via env and mounted folder`.
 
 ### Task 10: Final verification
