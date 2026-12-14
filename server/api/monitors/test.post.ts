@@ -17,5 +17,5 @@ export default defineEventHandler(async (event) => {
   if (!r.success) throw validationError(r.error)
   const existing = r.data.monitorId ? await prisma.monitor.findUnique({ where: { id: r.data.monitorId } }) : null
   const config = checkedConfig(r.data.type, r.data.config, existing ?? undefined)
-  return runCheck(r.data.type, config, r.data.timeoutMs)
+  return runCheck(r.data.type, unsealConfig(r.data.type, config), r.data.timeoutMs)
 })

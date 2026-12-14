@@ -37,6 +37,13 @@ export async function readMonitorInput(event: Parameters<typeof readBody>[0], ex
   return { ...r.data, config, notifierIds: ids }
 }
 
+/** Config ready for runCheck: secrets unsealed. Only for checks (local or sent to an authenticated worker). */
+export function unsealConfig(type: string, config: unknown) {
+  if (type !== 'POSTGRES') return config
+  const c = config as { connectionString: string }
+  return { ...c, connectionString: unseal(c.connectionString) }
+}
+
 /** Config as the browser may see it: secrets blanked. */
 export function redactConfig(type: string, config: unknown) {
   return type === 'POSTGRES' ? { ...(config as object), connectionString: '' } : config

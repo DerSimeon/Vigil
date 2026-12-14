@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { runCheck } from '../server/checks'
 import { handshake, parseStatus, readVarint, varint } from '../server/checks/minecraft'
 import { isStale, statusAccepted, transition, workerOffline } from '../server/checks/state'
 
@@ -65,4 +66,10 @@ test('workerOffline: no result for 90 s', () => {
   expect(workerOffline(new Date(now - 89_000), now)).toBe(false)
   expect(workerOffline(new Date(now - 91_000), now)).toBe(true)
   expect(workerOffline(null, now)).toBe(false)
+})
+
+test('runCheck POSTGRES takes a plain connection string', async () => {
+  const r = await runCheck('POSTGRES', { connectionString: 'postgresql://x:y@127.0.0.1:1/x', query: 'SELECT 1' }, 1000)
+  expect(r.ok).toBe(false)
+  expect(r.message).not.toContain('sealed')
 })
