@@ -18,5 +18,7 @@ export const workerResultsSchema = z.object({
     latencyMs: z.number().int().min(0).max(600_000).optional(),
     message: z.string().max(500).optional(),
     meta: z.record(z.string(), z.unknown()).refine(m => JSON.stringify(m).length <= 2000, 'meta too large').optional(),
-  })).min(1).max(100),
+  })).min(1).max(100)
+    // Each result is applied against the monitor's current state: two for one monitor in one post would race.
+    .refine(rs => new Set(rs.map(r => r.monitorId)).size === rs.length, 'One result per monitor per post'),
 })

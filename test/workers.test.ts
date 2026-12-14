@@ -31,3 +31,7 @@ test('workerResultsSchema limits', () => {
 test('assignedResults drops foreign and disabled ids', () => {
   expect(assignedResults([{ monitorId: 'a' }, { monitorId: 'b' }], new Set(['a']))).toEqual([{ monitorId: 'a' }])
 })
+
+test('workerResultsSchema rejects duplicate monitor ids', () => {
+  expect(ok([one, { ...one, ok: false }])).toBe(false)
+})

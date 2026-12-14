@@ -69,7 +69,11 @@ async function check(m: Monitor, inMaintenance: boolean) {
 /** Workers silent for 90 s: one "stopped reporting" alert each (resolved by their next result). */
 async function alertOfflineWorkers(now: Date) {
   const silent = await prisma.worker.findMany({ where: { offlineAlerted: false, lastSeenAt: { lt: new Date(now.getTime() - WORKER_OFFLINE_MS) } } })
-  for (const w of silent.filter(w => workerOffline(w.lastSeenAt, now.getTime()))) {
+  if (!silent.length) return
+  const limits = await workerLimits(silent.map(w => w.id))
+  for (const w of silent) {
+    const l = limits.get(w.id)
+    if (!workerOffline(w.lastSeenAt, now.getTime(), l?.intervalSec, l?.timeoutMs)) continue
     const { count } = await prisma.worker.updateMany({ where: { id: w.id, offlineAlerted: false }, data: { offlineAlerted: true } })
     if (count) await sendWorkerAlert(w, 'offline')
   }

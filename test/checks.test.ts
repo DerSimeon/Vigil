@@ -73,3 +73,12 @@ test('runCheck POSTGRES takes a plain connection string', async () => {
   expect(r.ok).toBe(false)
   expect(r.message).not.toContain('sealed')
 })
+
+test('workerOffline: allows for the longest monitor interval', () => {
+  const now = 1_000_000_000
+  // 300 s interval, 10 s timeout: silent for 200 s is normal, not offline.
+  expect(workerOffline(new Date(now - 200_000), now, 300, 10_000)).toBe(false)
+  expect(workerOffline(new Date(now - 341_000), now, 300, 10_000)).toBe(true)
+  // Short intervals keep the 90 s floor.
+  expect(workerOffline(new Date(now - 89_000), now, 15, 3000)).toBe(false)
+})

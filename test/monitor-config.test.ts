@@ -25,3 +25,9 @@ test('position 1001 rejected', () => {
 test('MINECRAFT showPlayers defaults to false', () => {
   expect(configSchemas.MINECRAFT.parse({ host: 'haven-prod' }).showPlayers).toBe(false)
 })
+
+test('safeUnsealConfig: unreadable secret gives null instead of throwing', async () => {
+  const { safeUnsealConfig } = await import('../server/utils/monitors')
+  expect(safeUnsealConfig('POSTGRES', { connectionString: 'not-sealed', query: 'SELECT 1' })).toBeNull()
+  expect(safeUnsealConfig('TCP', { host: 'h', port: 1 })).toEqual({ host: 'h', port: 1 })
+})

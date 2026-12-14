@@ -29,7 +29,12 @@ export function isStale(lastCheckedAt: Date | string | null, intervalSec: number
   return lastCheckedAt != null && now - new Date(lastCheckedAt).getTime() > 3 * intervalSec * 1000 + STALE_GRACE_MS
 }
 
-/** A worker that delivered results before but none for 90 s. Never reported = nothing to alert about. */
-export function workerOffline(lastSeenAt: Date | string | null, now: number) {
-  return lastSeenAt != null && now - new Date(lastSeenAt).getTime() > WORKER_OFFLINE_MS
+/**
+ * A worker that delivered results before but none for 90 s, or longer when its monitors run less often
+ * (longest interval + timeout + 30 s), so a healthy worker with 5-minute checks doesn't flap.
+ * Never reported = nothing to alert about.
+ */
+export function workerOffline(lastSeenAt: Date | string | null, now: number, maxIntervalSec = 0, maxTimeoutMs = 0) {
+  const limit = Math.max(WORKER_OFFLINE_MS, maxIntervalSec * 1000 + maxTimeoutMs + STALE_GRACE_MS)
+  return lastSeenAt != null && now - new Date(lastSeenAt).getTime() > limit
 }

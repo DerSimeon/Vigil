@@ -1,4 +1,5 @@
 import type { ZodError } from 'zod'
+import { seal, unseal } from './crypto'
 import { configSchemas, monitorSchema, type MonitorType } from '../../shared/monitor-config'
 
 /** 422 with every issue as { path, message }; the form puts each one under its field. */
@@ -42,6 +43,15 @@ export function unsealConfig(type: string, config: unknown) {
   if (type !== 'POSTGRES') return config
   const c = config as { connectionString: string }
   return { ...c, connectionString: unseal(c.connectionString) }
+}
+
+/** unsealConfig, or null when a stored secret can't be decrypted (e.g. after an encryption key change). */
+export function safeUnsealConfig(type: string, config: unknown) {
+  try {
+    return unsealConfig(type, config)
+  } catch {
+    return null
+  }
 }
 
 /** Config as the browser may see it: secrets blanked. */

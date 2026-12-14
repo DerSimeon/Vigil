@@ -18,8 +18,10 @@ export async function recordResult(m: Monitor, r: CheckResult, at: Date, inMaint
   const t = transition(m.status as Status, m.failStreak, r.ok, m.failThreshold)
 
   // Only if still enabled, same type and same checker: paused, deleted, retyped or reassigned meanwhile = dropped.
+  // Compare-and-set on status/streak: a result computed from an outdated state (a concurrent result won) is dropped
+  // rather than opening a second outage or sending a second alert.
   const { count } = await prisma.monitor.updateMany({
-    where: { id: m.id, enabled: true, type: m.type, workerId: m.workerId },
+    where: { id: m.id, enabled: true, type: m.type, workerId: m.workerId, status: m.status, failStreak: m.failStreak },
     data: {
       status: t.status, failStreak: t.failStreak, lastCheckedAt: at,
       lastLatencyMs: r.latencyMs ?? null, lastMessage: r.message ?? null, lastMeta: (r.meta as object | undefined) ?? Prisma.DbNull,
