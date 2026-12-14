@@ -45,3 +45,30 @@ export async function sendAlerts(a: AlertInput) {
   }))
   results.forEach((r, i) => r.status === 'rejected' && console.error(`[vigil] alert via "${notifiers[i]!.name}" failed:`, (r.reason as Error).message))
 }
+
+/**
+ * "Worker stopped reporting" / "reporting again", to the enabled notifiers of the worker's monitors.
+ * One IRM alert group per worker (vigil-worker-<id>), so the online message resolves it.
+ */
+export async function sendWorkerAlert(worker: { id: string, name: string }, kind: 'offline' | 'online') {
+  const notifiers = await prisma.notifier.findMany({ where: { enabled: true, monitors: { some: { workerId: worker.id } } } })
+  const offline = kind === 'offline'
+  const title = offline ? `Worker ${worker.name} stopped reporting` : `Worker ${worker.name} is reporting again`
+  const detail = offline
+    ? 'No results for 90 seconds. Its monitors show "No data" until it reports again.'
+    : 'Results are arriving again.'
+  const results = await Promise.allSettled(notifiers.map(async (n) => {
+    const url = unseal((n.config as { webhookUrl: string }).webhookUrl)
+    if (n.type === 'DISCORD') {
+      return postDiscord(url, { title, description: detail, color: offline ? COLORS.CRITICAL : COLORS.RESOLVED, url: `${publicUrl()}/admin/workers`, timestamp: new Date().toISOString() })
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ alert_uid: `vigil-worker-${worker.id}`, title, state: offline ? 'alerting' : 'ok', message: detail, link_to_upstream_details: `${publicUrl()}/admin/workers` }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) throw new Error(`Grafana IRM answered ${res.status}`)
+  }))
+  results.forEach((r, i) => r.status === 'rejected' && console.error(`[vigil] worker alert via "${notifiers[i]!.name}" failed:`, (r.reason as Error).message))
+}

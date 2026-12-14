@@ -20,3 +20,8 @@ export async function requireWorker(event: H3Event) {
   if (!worker) throw createError({ statusCode: 401, statusMessage: 'Invalid worker token' })
   return worker
 }
+
+/** Keeps results for monitors this worker may report (assigned to it and enabled); the rest are stale caches. */
+export function assignedResults<T extends { monitorId: string }>(results: T[], assigned: Set<string>) {
+  return results.filter(r => assigned.has(r.monitorId))
+}

@@ -1,5 +1,6 @@
 import { runCheck, type CheckResult } from '../checks'
 import type { MonitorType } from '../../shared/monitor-config'
+import { WORKER_OFFLINE_MS, workerOffline } from '../checks/state'
 
 /**
  * Runs the checks in this process (single container). Every second: find due monitors, start their checks.
@@ -39,6 +40,7 @@ export default defineNitroPlugin((nitro) => {
           .catch(e => console.error(`[vigil] check of "${m.name}" failed to record:`, e))
           .finally(() => running.delete(m.id))
       }
+      await alertOfflineWorkers(now)
       if (now.getTime() - lastCleanup > 3_600_000) {
         lastCleanup = now.getTime()
         await prisma.checkResult.deleteMany({ where: { at: { lt: new Date(now.getTime() - RETENTION_MS) } } })
@@ -62,4 +64,13 @@ async function check(m: Monitor, inMaintenance: boolean) {
     r = { ok: false, message: (e as Error).message } // e.g. stored secret unreadable after a key change
   }
   await recordResult(m, r, new Date(), inMaintenance)
+}
+
+/** Workers silent for 90 s: one "stopped reporting" alert each (resolved by their next result). */
+async function alertOfflineWorkers(now: Date) {
+  const silent = await prisma.worker.findMany({ where: { offlineAlerted: false, lastSeenAt: { lt: new Date(now.getTime() - WORKER_OFFLINE_MS) } } })
+  for (const w of silent.filter(w => workerOffline(w.lastSeenAt, now.getTime()))) {
+    const { count } = await prisma.worker.updateMany({ where: { id: w.id, offlineAlerted: false }, data: { offlineAlerted: true } })
+    if (count) await sendWorkerAlert(w, 'offline')
+  }
 }
