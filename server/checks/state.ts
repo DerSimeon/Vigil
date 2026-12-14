@@ -20,3 +20,16 @@ export function statusAccepted(code: number, accepted: string[]) {
     return code >= lo! && code <= hi!
   })
 }
+
+export const STALE_GRACE_MS = 30_000
+export const WORKER_OFFLINE_MS = 90_000
+
+/** No result for 3 intervals + 30 s: shown as "No data". Display only, never stored. Never checked = not stale. */
+export function isStale(lastCheckedAt: Date | string | null, intervalSec: number, now: number) {
+  return lastCheckedAt != null && now - new Date(lastCheckedAt).getTime() > 3 * intervalSec * 1000 + STALE_GRACE_MS
+}
+
+/** A worker that delivered results before but none for 90 s. Never reported = nothing to alert about. */
+export function workerOffline(lastSeenAt: Date | string | null, now: number) {
+  return lastSeenAt != null && now - new Date(lastSeenAt).getTime() > WORKER_OFFLINE_MS
+}
