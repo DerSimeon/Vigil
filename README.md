@@ -19,6 +19,7 @@ Runs as one Docker container next to Postgres. Built with Nuxt 4, Nuxt UI, Prism
 - [First steps](#first-steps)
 - [Monitor types](#monitor-types)
 - [Alerts](#alerts)
+- [Workers: checking private networks](#workers-checking-private-networks)
 - [Connecting an AI (MCP)](#connecting-an-ai-mcp)
 - [Backups](#backups)
 - [Development](#development)
@@ -135,6 +136,39 @@ Pausing or deleting a monitor that's down sends a "monitoring paused" message an
 
 Incidents and maintenance can also be announced in Discord: the **Also post to Discord** switch sends them to the Discord notifiers of the affected monitors.
 
+## Workers: checking private networks
+
+Vigil checks everything from its own container. For services it can't reach, such as game servers or a database inside a private Docker network on another host, run a **worker** there. The worker checks the monitors assigned to it and sends the results to Vigil over HTTPS. Vigil still decides up or down, keeps the uptime and sends the alerts.
+
+The worker needs no open port, no VPN, no database and no encryption key: only Vigil's URL and its own token. It runs from the same image as Vigil.
+
+1. **Admin → Workers → New worker.** Copy the token: it is shown only once.
+2. Start the worker on the other host, in the network it should check. Template: [`deploy/worker/docker-compose.worker.yml`](deploy/worker/docker-compose.worker.yml).
+
+   ```yaml
+   services:
+     vigil-worker:
+       image: ghcr.io/dersimeon/vigil:latest
+       command: ["bun", ".output/worker.mjs"]
+       restart: unless-stopped
+       environment:
+         VIGIL_URL: https://status.example.com
+         VIGIL_WORKER_TOKEN: vgw_...
+       networks: [internal]
+   networks:
+     internal:
+       external: true
+       name: my-private-network
+   ```
+
+3. In each monitor, set **Checked from** to the worker. Use the names the services have inside that network (e.g. `postgres:5432`, `game-server:25565`).
+
+If no results arrive from a worker for 90 seconds, Vigil sends one "worker stopped reporting" alert to the notifiers of its monitors, and resolves it when results come back. Monitors with no result for 3 intervals plus 30 seconds (from a worker or not) show **No data** on the status page, and the banner says "Some systems are not reporting". Open outages stay open while there's no data: nobody has seen them recover.
+
+Tip: keep the check that players depend on from outside (e.g. the proxy's public address) on Vigil itself. If the whole host goes down, the worker goes silent, but that check turns red.
+
+Deleting a worker revokes its token. Its monitors are then checked by Vigil again.
+
 ## Connecting an AI (MCP)
 
 The MCP server is at `https://status.example.com/mcp`. In Claude Code:
@@ -194,6 +228,6 @@ bun run dev                        # http://localhost:3000
 ## Limits
 
 - **One instance.** The checks run inside the app. Two app containers would run every check and send every alert twice.
-- **One location.** Checks come from your server. If its own network fails, everything looks down.
+- **One location per monitor.** Each monitor is checked from Vigil or from one worker. If that network fails, its monitors look down (or show No data, for a worker).
 - **Raw check results are kept 30 days.** Daily uptime totals are kept forever.
 - **Ping** needs the container's raw-socket permission, which Docker grants by default. It fails if you drop `NET_RAW`.

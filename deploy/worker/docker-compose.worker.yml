@@ -1,0 +1,19 @@
+# Vigil worker: runs checks inside a network Vigil can't reach and reports to Vigil over HTTPS.
+# 1. Admin -> Workers -> New worker, copy the token (shown once).
+# 2. Put the URL and token below (or in a .env next to this file), set the network name, then:
+#      docker compose -f docker-compose.worker.yml up -d
+# 3. In each monitor, set "Checked from" to this worker and use the service names of that network as hosts.
+services:
+  vigil-worker:
+    image: ghcr.io/dersimeon/vigil:${VIGIL_TAG:-latest}
+    command: ["bun", ".output/worker.mjs"]
+    restart: unless-stopped
+    environment:
+      VIGIL_URL: ${VIGIL_URL:?set VIGIL_URL, e.g. https://status.example.com}
+      VIGIL_WORKER_TOKEN: ${VIGIL_WORKER_TOKEN:?set VIGIL_WORKER_TOKEN}
+    networks: [internal]
+
+networks:
+  internal:
+    external: true
+    name: haven # the Docker network the checked services are in

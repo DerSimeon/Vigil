@@ -1,7 +1,8 @@
 FROM oven/bun:1.4 AS build
 WORKDIR /app
 COPY . .
-RUN bun install --frozen-lockfile && bun run build
+RUN bun install --frozen-lockfile && bun run build \
+ && bun build worker/index.ts --target bun --outfile .output/worker.mjs
 
 FROM oven/bun:1.4-slim
 WORKDIR /app

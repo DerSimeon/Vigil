@@ -37,6 +37,13 @@ PING uses the `ping` binary (in the image). HTTP `ignoreTls` relies on the Bun r
 Paused monitors are skipped. Alerts fire only when the state changes.
 Monitors in an active maintenance window: no alerts, checks not counted in `DailyStat`.
 
+## Workers
+- A `Worker` runs checks for monitors with its `workerId` (null = Vigil's own scheduler). Same image, `bun .output/worker.mjs`; env `VIGIL_URL`, `VIGIL_WORKER_TOKEN` only (no DB, no encryption key).
+- `GET /api/worker/monitors` (Bearer worker token): enabled monitors of the worker, secrets unsealed; sets `lastPollAt`. Worker polls every 30 s.
+- `POST /api/worker/results` `{ results: [{ monitorId, ok, latencyMs?, message?, meta? }] }` (max 100, message ≤ 500, meta ≤ 2 kB): results for monitors not assigned to this worker (or disabled) are ignored; the rest go through `recordResult`, the same code as local checks. Timestamp = receipt time. Sets `lastSeenAt`.
+- Offline = no result for 90 s (polling doesn't count). One alert (`alert_uid: vigil-worker-<id>`), resolved by the next result or on deleting the worker.
+- Stale (display only, any monitor): no result for `3 × interval + 30 s` → shown as No data (`UNKNOWN`) in `/api/status` and the admin. Stored status and open outages are untouched; when results resume the state machine continues.
+
 ## Alerting
 - **Discord**: webhook URL, one embed per event (red = down, green = recovered), with cause and duration.
 - **Grafana IRM**: Formatted webhook integration URL. POST `{ alert_uid: "vigil-<outageId>", title, state: "alerting"|"ok", message, link_to_upstream_details }`.
