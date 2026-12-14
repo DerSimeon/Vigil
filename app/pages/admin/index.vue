@@ -59,7 +59,7 @@ const counts = computed(() => ({
                 <span class="size-2.5 shrink-0 rounded-full" :class="m.stale ? STATUS_META.UNKNOWN.dot : [STATUS_META[m.status].dot, { 'animate-pulse': m.status === 'DOWN' }]" />
                 <div class="min-w-0">
                   <NuxtLink :to="`/admin/monitors/${m.id}`" class="font-medium after:absolute after:inset-0">{{ m.name }}</NuxtLink>
-                  <p class="truncate font-mono text-xs text-muted">{{ m.target }}<span v-if="m.workerName" class="font-sans"> · via {{ m.workerName }}</span></p>
+                  <p class="truncate font-mono text-xs text-muted">{{ m.target }}<span v-if="m.locations.some(l => l.workerId)" class="font-sans"> · via {{ m.locations.map(l => l.name).join(' + ') }}</span></p>
                 </div>
                 <UBadge v-if="m.inMaintenance" color="info" variant="subtle" size="sm">Maintenance</UBadge>
                 <UBadge v-else-if="m.stale" color="neutral" variant="subtle" size="sm">No data</UBadge>

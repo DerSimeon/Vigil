@@ -3,7 +3,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const existing = await prisma.monitor.findUnique({ where: { id } })
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Monitor not found' })
-  const { notifierIds, ...data } = await readMonitorInput(event, existing)
+  const { notifierIds, locations, ...data } = await readMonitorInput(event, existing)
 
   const pausing = existing.enabled && !data.enabled
   const resuming = !existing.enabled && data.enabled
@@ -17,6 +17,9 @@ export default defineEventHandler(async (event) => {
       ...(pausing ? { status: 'PAUSED', failStreak: 0 } : resuming ? { status: 'UNKNOWN', failStreak: 0 } : {}),
     },
   })
+  await syncLocations(id, locations)
+  // Paused, resumed or retyped: every location starts fresh too (its streak belongs to the old state).
+  if (pausing || resuming || existing.type !== data.type) await prisma.monitorLocation.updateMany({ where: { monitorId: id }, data: { status: 'UNKNOWN', failStreak: 0 } })
   if (pausing) await closeOutageOnPause({ id, name: data.name })
   return { id }
 })

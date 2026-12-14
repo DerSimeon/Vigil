@@ -6,7 +6,8 @@ const props = defineProps<{
   monitor?: {
     id: string, name: string, type: MonitorType, intervalSec: number, timeoutMs: number, failThreshold: number,
     enabled: boolean, public: boolean, config: Record<string, unknown>, notifiers: { id: string }[]
-    workerId: string | null, group: string | null, position: number
+    group: string | null, position: number, downRule: 'ALL' | 'ANY'
+    locations: { workerId: string | null, target: Record<string, unknown> | null }[]
   }
 }>()
 
@@ -20,7 +21,8 @@ const state = reactive({
   enabled: props.monitor?.enabled ?? monitorDefaults.enabled,
   public: props.monitor?.public ?? monitorDefaults.public,
   notifierIds: props.monitor?.notifiers.map(n => n.id) ?? [],
-  workerId: props.monitor?.workerId ?? monitorDefaults.workerId,
+  locations: structuredClone(toRaw(props.monitor?.locations.map(l => ({ workerId: l.workerId, target: l.target ?? {} })) ?? [{ workerId: null, target: {} }])) as { workerId: string | null, target: Record<string, any> }[],
+  downRule: props.monitor?.downRule ?? monitorDefaults.downRule,
   group: props.monitor?.group ?? '',
   position: props.monitor?.position ?? monitorDefaults.position,
   config: structuredClone(props.monitor?.config ?? configDefaults.HTTP) as Record<string, any>,
@@ -28,6 +30,7 @@ const state = reactive({
 
 // New type, new settings (keeps host/port when both types have them).
 watch(() => state.type, (type) => {
+  for (const l of state.locations) l.target = {}
   const { host, port } = state.config
   state.config = { ...structuredClone(configDefaults[type]), ...(host !== undefined && 'host' in configDefaults[type] ? { host } : {}), ...(port && 'port' in configDefaults[type] && type !== 'SSL' && type !== 'MINECRAFT' ? { port } : {}) }
 })
@@ -38,7 +41,18 @@ const [{ data: notifiers }, { data: workers }, { data: monitorList }] = await Pr
   useFetch('/api/workers', { default: () => [] }),
   useFetch('/api/monitors', { default: () => [] }),
 ])
-const checkerItems = computed(() => [{ label: 'Vigil', value: null as string | null }, ...workers.value.map(w => ({ label: `Worker: ${w.name}`, value: w.id as string | null }))])
+// Location keys: '' = Vigil (select menus don't like null values), else the worker id.
+const checkerItems = computed(() => [{ label: 'Vigil', value: '' }, ...workers.value.map(w => ({ label: `Worker: ${w.name}`, value: w.id }))])
+const checkerName = (key: string) => checkerItems.value.find(i => i.value === key)?.label ?? 'Unknown worker'
+const selectedCheckers = computed({
+  get: () => state.locations.map(l => l.workerId ?? ''),
+  set: (keys: string[]) => {
+    state.locations = keys.map(k => state.locations.find(l => (l.workerId ?? '') === k) ?? { workerId: k || null, target: {} })
+  },
+})
+const vigilLocation = computed(() => state.locations.find(l => l.workerId === null))
+/** Override fields per type (Postgres has none: its connection string is one secret per monitor). */
+const overrideFields = computed(() => state.type === 'HTTP' ? ['url'] : state.type === 'PING' ? ['host'] : state.type === 'POSTGRES' ? [] : ['host', 'port'])
 const groupSuggestions = computed(() => [...new Set(monitorList.value.map(m => m.group).filter(Boolean))] as string[])
 
 // HTTP helpers: header lines and status ranges as text.
@@ -86,7 +100,7 @@ async function test() {
   error.value = ''
   form.value?.clear()
   try {
-    testResult.value = await $fetch('/api/monitors/test', { method: 'POST', body: { type: state.type, config: state.config, timeoutMs: state.timeoutMs, monitorId: props.monitor?.id } })
+    testResult.value = await $fetch('/api/monitors/test', { method: 'POST', body: { type: state.type, config: state.config, timeoutMs: state.timeoutMs, monitorId: props.monitor?.id, target: vigilLocation.value?.target } })
   } catch (e) {
     showIssues(e)
   } finally {
@@ -178,8 +192,8 @@ async function test() {
       </template>
 
       <div class="flex flex-wrap items-center gap-3">
-        <UButton color="neutral" variant="outline" icon="i-lucide-play" :loading="testing" :disabled="!!state.workerId" @click="test">Test check</UButton>
-        <p v-if="state.workerId" class="text-sm text-muted">Runs on the worker; save and watch the result.</p>
+        <UButton color="neutral" variant="outline" icon="i-lucide-play" :loading="testing" :disabled="!vigilLocation" @click="test">Test check</UButton>
+        <p v-if="!vigilLocation" class="text-sm text-muted">Runs on the workers; save and watch the result.</p>
         <p v-if="testResult" class="flex items-center gap-1.5 text-sm" :class="testResult.ok ? 'text-success' : 'text-error'" role="status">
           <UIcon :name="testResult.ok ? 'i-lucide-check' : 'i-lucide-x'" />
           {{ testResult.ok ? 'Up' : 'Down' }}<template v-if="testResult.latencyMs != null"> · {{ testResult.latencyMs }} ms</template><template v-if="testResult.message"> · {{ testResult.message }}</template>
@@ -189,10 +203,28 @@ async function test() {
 
     <section class="space-y-4">
       <h2 class="text-sm font-semibold">Where and how it shows</h2>
-      <div class="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
-        <UFormField label="Checked from" name="workerId" help="A worker checks inside a network Vigil can't reach.">
-          <USelect v-model="state.workerId" :items="checkerItems" class="w-full" />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField label="Checked from" name="locations" help="Workers check inside networks Vigil can't reach. Several = fewer false alarms.">
+          <USelectMenu v-model="selectedCheckers" :items="checkerItems" value-key="value" multiple class="w-full" />
         </UFormField>
+        <UFormField v-if="state.locations.length > 1" label="Down when" name="downRule">
+          <USelect v-model="state.downRule" :items="[{ label: 'All online locations report down (fewer false alarms)', value: 'ALL' }, { label: 'Any location reports down', value: 'ANY' }]" class="w-full" />
+        </UFormField>
+      </div>
+      <div v-if="overrideFields.length && (state.locations.length > 1 || state.locations[0]?.workerId)" class="space-y-2">
+        <p class="text-sm text-muted">Address per location (optional: empty uses the one above, e.g. the name inside a Docker network)</p>
+        <div v-for="(l, i) in state.locations" :key="l.workerId ?? ''" class="grid items-start gap-2 sm:grid-cols-[10rem_1fr_8rem]">
+          <span class="pt-1.5 text-sm font-medium">{{ checkerName(l.workerId ?? '') }}</span>
+          <UFormField v-if="overrideFields.includes('url')" :name="`locations.${i}.target`">
+            <UInput v-model="l.target.url" :placeholder="state.config.url" class="w-full font-mono" />
+          </UFormField>
+          <UFormField v-if="overrideFields.includes('host')" :name="`locations.${i}.target`">
+            <UInput v-model="l.target.host" :placeholder="state.config.host" class="w-full font-mono" />
+          </UFormField>
+          <UInputNumber v-if="overrideFields.includes('port')" v-model="l.target.port" :min="1" :max="65535" :placeholder="String(state.config.port ?? '')" :format-options="{ useGrouping: false }" class="w-full" />
+        </div>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <UFormField label="Group" name="group" help="Section on the status page. Optional.">
           <UInput v-model="state.group" list="vigil-groups" placeholder="Network" class="w-full" />
           <datalist id="vigil-groups"><option v-for="g in groupSuggestions" :key="g" :value="g" /></datalist>

@@ -1,16 +1,15 @@
 import { runCheck, type CheckResult } from '../checks'
 import type { MonitorType } from '../../shared/monitor-config'
+import { locationConfig } from '../../shared/locations'
 import { WORKER_OFFLINE_MS, workerOffline } from '../checks/state'
 
 /**
- * Runs the checks in this process (single container). Every second: find due monitors, start their checks.
- * One check per monitor at a time; the next run is planned from the start of the last one, so a slow check
+ * Runs Vigil's own checks (locations without a worker) in this process. Every second: find due locations, start
+ * their checks. One check per location at a time; the next run is planned from the start of the last one, so a slow check
  * doesn't drift the interval. Hourly: drop CheckResult rows older than 30 days.
  * ponytail: one process only. Two replicas would both check and both alert; add a DB lease if that's ever needed.
  */
 const RETENTION_MS = 30 * 86_400_000
-
-type Monitor = Awaited<ReturnType<typeof prisma.monitor.findMany>>[number]
 
 export default defineNitroPlugin((nitro) => {
   const g = globalThis as { __vigilScheduler?: ReturnType<typeof setInterval> }
@@ -26,19 +25,19 @@ export default defineNitroPlugin((nitro) => {
     ticking = true
     try {
       const now = new Date()
-      const [monitors, inMaintenance] = await Promise.all([
-        // Monitors assigned to a worker are checked there and arrive via /api/worker/results.
-        prisma.monitor.findMany({ where: { enabled: true, workerId: null } }),
+      const [locations, inMaintenance] = await Promise.all([
+        // Worker locations are checked there and arrive via /api/worker/results.
+        prisma.monitorLocation.findMany({ where: { workerId: null, monitor: { is: { enabled: true } } }, include: { monitor: true } }),
         activeMaintenanceIds(now),
       ])
-      for (const m of monitors) {
-        const due = nextAt.get(m.id) ?? (m.lastCheckedAt ? m.lastCheckedAt.getTime() + m.intervalSec * 1000 : 0)
-        if (running.has(m.id) || due > now.getTime()) continue
-        running.add(m.id)
-        nextAt.set(m.id, now.getTime() + m.intervalSec * 1000)
-        check(m, inMaintenance.has(m.id))
-          .catch(e => console.error(`[vigil] check of "${m.name}" failed to record:`, e))
-          .finally(() => running.delete(m.id))
+      for (const loc of locations) {
+        const due = nextAt.get(loc.id) ?? (loc.lastCheckedAt ? loc.lastCheckedAt.getTime() + loc.monitor.intervalSec * 1000 : 0)
+        if (running.has(loc.id) || due > now.getTime()) continue
+        running.add(loc.id)
+        nextAt.set(loc.id, now.getTime() + loc.monitor.intervalSec * 1000)
+        check(loc, inMaintenance.has(loc.monitorId))
+          .catch(e => console.error(`[vigil] check of "${loc.monitor.name}" failed to record:`, e))
+          .finally(() => running.delete(loc.id))
       }
       await alertOfflineWorkers(now)
       if (now.getTime() - lastCleanup > 3_600_000) {
@@ -56,14 +55,13 @@ export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('close', () => clearInterval(g.__vigilScheduler))
 })
 
-async function check(m: Monitor, inMaintenance: boolean) {
-  let r: CheckResult
-  try {
-    r = await runCheck(m.type as MonitorType, unsealConfig(m.type, m.config), m.timeoutMs)
-  } catch (e) {
-    r = { ok: false, message: (e as Error).message } // e.g. stored secret unreadable after a key change
-  }
-  await recordResult(m, r, new Date(), inMaintenance)
+async function check(loc: LocationWithMonitor, inMaintenance: boolean) {
+  const m = loc.monitor
+  const config = safeUnsealConfig(m.type, m.config)
+  const r: CheckResult = config === null
+    ? { ok: false, message: "Stored secret can't be decrypted (encryption key changed?)" }
+    : await runCheck(m.type as MonitorType, locationConfig(m.type as MonitorType, config as Record<string, unknown>, loc.target as Record<string, unknown> | null), m.timeoutMs)
+  await recordResult(loc, r, new Date(), inMaintenance)
 }
 
 /** Workers silent for 90 s: one "stopped reporting" alert each (resolved by their next result). */

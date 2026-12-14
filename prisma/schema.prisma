@@ -43,6 +43,14 @@ enum Impact {
   CRITICAL
 }
 
+/// When a monitor checked from several locations counts as down.
+enum DownRule {
+  /// Every online location reports down (fewer false alarms).
+  ALL
+  /// One location reporting down is enough.
+  ANY
+}
+
 enum NotifierType {
   DISCORD
   GRAFANA_IRM
@@ -75,15 +83,14 @@ model Monitor {
   group         String?
   /// Order on the status page and dashboard, lower first.
   position      Int         @default(0)
-  /// null = checked by Vigil itself, else by this worker.
-  workerId      String?
-  worker        Worker?     @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  downRule      DownRule    @default(ALL)
 
   status        MonitorStatus @default(UNKNOWN)
   failStreak    Int           @default(0)
   lastCheckedAt DateTime?
   lastLatencyMs Int?
   lastMessage   String?
+  // status/failStreak/last*: the overall state across locations, and the latest result that agrees with it.
   /// meta of the last result (e.g. Minecraft players), so the status page needs no per-monitor query.
   lastMeta      Json?
 
@@ -96,7 +103,30 @@ model Monitor {
   incidents    Incident[]
   maintenances Maintenance[]
   notifiers    Notifier[]
+  locations    MonitorLocation[]
+}
 
+/// One place a monitor is checked from: Vigil itself (workerId null) or a worker. Its own state; the monitor's
+/// overall state is the vote of its online locations (Monitor.downRule).
+/// Unique per (monitorId, COALESCE(workerId, '')): index in the migration (Prisma can't express it).
+model MonitorLocation {
+  id            String        @id @default(cuid())
+  monitorId     String
+  monitor       Monitor       @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  workerId      String?
+  worker        Worker?       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  /// Address override for this location (e.g. { host, port } inside a Docker network). null = the monitor's.
+  target        Json?
+  status        MonitorStatus @default(UNKNOWN)
+  failStreak    Int           @default(0)
+  lastCheckedAt DateTime?
+  lastLatencyMs Int?
+  lastMessage   String?
+  lastMeta      Json?
+
+  results CheckResult[]
+
+  @@index([monitorId])
   @@index([workerId])
 }
 
@@ -113,19 +143,22 @@ model Worker {
   offlineAlerted Boolean   @default(false)
   createdAt      DateTime  @default(now())
 
-  monitors Monitor[]
+  locations MonitorLocation[]
 }
 
 model CheckResult {
-  id        BigInt   @id @default(autoincrement())
-  monitorId String
-  monitor   Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
-  at        DateTime @default(now())
-  ok        Boolean
-  latencyMs Int?
-  message   String?
+  id         BigInt           @id @default(autoincrement())
+  monitorId  String
+  monitor    Monitor          @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  /// null for results from before locations existed.
+  locationId String?
+  location   MonitorLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  at         DateTime         @default(now())
+  ok         Boolean
+  latencyMs  Int?
+  message    String?
   /// Type-specific extras, e.g. Minecraft players/version or SSL expiry date.
-  meta      Json?
+  meta       Json?
 
   @@index([monitorId, at(sort: Desc)])
   @@index([at])

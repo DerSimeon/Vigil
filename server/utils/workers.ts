@@ -23,8 +23,16 @@ export async function requireWorker(event: H3Event) {
 
 /** Longest interval and timeout among each worker's enabled monitors: how long silence is normal. */
 export async function workerLimits(workerIds: string[]) {
-  const rows = await prisma.monitor.groupBy({ by: ['workerId'], where: { workerId: { in: workerIds }, enabled: true }, _max: { intervalSec: true, timeoutMs: true } })
-  return new Map(rows.map(r => [r.workerId!, { intervalSec: r._max.intervalSec ?? 0, timeoutMs: r._max.timeoutMs ?? 0 }]))
+  const rows = await prisma.monitorLocation.findMany({
+    where: { workerId: { in: workerIds }, monitor: { is: { enabled: true } } },
+    select: { workerId: true, monitor: { select: { intervalSec: true, timeoutMs: true } } },
+  })
+  const limits = new Map<string, { intervalSec: number, timeoutMs: number }>()
+  for (const r of rows) {
+    const l = limits.get(r.workerId!) ?? { intervalSec: 0, timeoutMs: 0 }
+    limits.set(r.workerId!, { intervalSec: Math.max(l.intervalSec, r.monitor.intervalSec), timeoutMs: Math.max(l.timeoutMs, r.monitor.timeoutMs) })
+  }
+  return limits
 }
 
 /** Keeps results for monitors this worker may report (assigned to it and enabled); the rest are stale caches. */

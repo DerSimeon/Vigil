@@ -11,7 +11,7 @@ type Overall = 'UP' | 'PENDING' | 'DOWN' | 'UNKNOWN'
  * ALL: down only when every voter is down; any voter up = up. ANY: one voter down = down.
  */
 export function combine(rule: DownRule, locs: LocState[], intervalSec: number, now: number): Overall {
-  const voters = locs.filter(l => l.lastCheckedAt != null && !isStale(l.lastCheckedAt, intervalSec, now)).map(l => l.status)
+  const voters = locs.filter(l => isVoter(l, intervalSec, now)).map(l => l.status)
   if (!voters.length) return 'UNKNOWN'
   if (rule === 'ALL') {
     if (voters.includes('UP')) return 'UP'
@@ -53,4 +53,9 @@ export function locationTargetSchema(type: MonitorType) {
 export function locationConfig(type: MonitorType, config: Record<string, unknown>, target: Record<string, unknown> | null) {
   const t = target ? locationTargetSchema(type).safeParse(target) : null
   return t?.success ? { ...config, ...Object.fromEntries(Object.entries(t.data).filter(([, v]) => v !== undefined)) } : config
+}
+
+/** A location takes part in the vote when it has a recent result. */
+export function isVoter(l: LocState, intervalSec: number, now: number) {
+  return l.lastCheckedAt != null && !isStale(l.lastCheckedAt, intervalSec, now)
 }

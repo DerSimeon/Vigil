@@ -44,13 +44,19 @@ export const monitorSchema = z.object({
   enabled: z.boolean(),
   public: z.boolean(),
   notifierIds: z.array(z.string()).max(50),
-  /** null = checked by Vigil itself. */
-  workerId: z.string().max(40).nullable().default(null),
+  /** Where it's checked from: Vigil (workerId null) and/or workers, each with an optional address override. */
+  locations: z.array(z.object({
+    workerId: z.string().max(40).nullable(),
+    target: z.record(z.string(), z.unknown()).nullable().default(null),
+  })).min(1, 'Pick at least one location').max(10).default([{ workerId: null, target: null }])
+    .refine(ls => new Set(ls.map(l => l.workerId ?? '')).size === ls.length, 'Each location only once'),
+  /** ALL: down only when every online location says so (fewer false alarms). ANY: one is enough. */
+  downRule: z.enum(['ALL', 'ANY']).default('ALL'),
   group: z.string().trim().max(80).nullable().default(null).transform(g => g || null),
   position: z.number().int().min(-1000).max(1000).default(0),
 }).refine(m => m.timeoutMs < m.intervalSec * 1000, { path: ['timeoutMs'], message: 'Timeout must be shorter than the interval' })
 
-export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[], workerId: null as string | null, group: null as string | null, position: 0 }
+export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[], locations: [{ workerId: null as string | null, target: null as Record<string, unknown> | null }], downRule: 'ALL' as 'ALL' | 'ANY', group: null as string | null, position: 0 }
 
 /** Starting values for the form when a type is picked. */
 export const configDefaults: { [T in MonitorType]: Record<string, unknown> } = {

@@ -51,7 +51,7 @@ export async function sendAlerts(a: AlertInput) {
  * One IRM alert group per worker (vigil-worker-<id>), so the online message resolves it.
  */
 export async function sendWorkerAlert(worker: { id: string, name: string }, kind: 'offline' | 'online') {
-  const notifiers = await prisma.notifier.findMany({ where: { enabled: true, monitors: { some: { workerId: worker.id } } } })
+  const notifiers = await prisma.notifier.findMany({ where: { enabled: true, monitors: { some: { locations: { some: { workerId: worker.id } } } } } })
   const offline = kind === 'offline'
   const title = offline ? `Worker ${worker.name} stopped reporting` : `Worker ${worker.name} is reporting again`
   const detail = offline

@@ -4,10 +4,9 @@ import { configSchemas, monitorDefaults, monitorSchema } from '../shared/monitor
 const base = { ...monitorDefaults, name: 'Prod', type: 'MINECRAFT' as const }
 
 test('monitorSchema accepts new fields', () => {
-  const m = monitorSchema.parse({ ...base, group: '  HavenBay Network ', position: 2, workerId: 'w1' })
+  const m = monitorSchema.parse({ ...base, group: '  HavenBay Network ', position: 2 })
   expect(m.group).toBe('HavenBay Network')
   expect(m.position).toBe(2)
-  expect(m.workerId).toBe('w1')
 })
 
 test('empty group becomes null', () => {
@@ -30,4 +29,20 @@ test('safeUnsealConfig: unreadable secret gives null instead of throwing', async
   const { safeUnsealConfig } = await import('../server/utils/monitors')
   expect(safeUnsealConfig('POSTGRES', { connectionString: 'not-sealed', query: 'SELECT 1' })).toBeNull()
   expect(safeUnsealConfig('TCP', { host: 'h', port: 1 })).toEqual({ host: 'h', port: 1 })
+})
+
+test('locations default to Vigil only', () => {
+  expect(monitorSchema.parse(base).locations).toEqual([{ workerId: null, target: null }])
+})
+
+test('two Vigil locations rejected', () => {
+  expect(monitorSchema.safeParse({ ...base, locations: [{ workerId: null }, { workerId: null }] }).success).toBe(false)
+})
+
+test('empty locations rejected', () => {
+  expect(monitorSchema.safeParse({ ...base, locations: [] }).success).toBe(false)
+})
+
+test('downRule defaults to ALL', () => {
+  expect(monitorSchema.parse(base).downRule).toBe('ALL')
 })
