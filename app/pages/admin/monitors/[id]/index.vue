@@ -19,8 +19,15 @@ async function setEnabled(enabled: boolean) {
   if (!m.value) return
   busy.value = true
   try {
-    const { id, name, type, intervalSec, timeoutMs, failThreshold, public: isPublic, config, notifiers } = m.value
-    await $fetch(`/api/monitors/${id}`, { method: 'PUT', body: { name, type, intervalSec, timeoutMs, failThreshold, public: isPublic, config, enabled, notifierIds: notifiers.map(n => n.id) } })
+    // PUT replaces the whole monitor: send every field, or group, position and locations would reset.
+    const { id, name, type, intervalSec, timeoutMs, failThreshold, public: isPublic, config, notifiers, group, position, downRule, locations } = m.value
+    await $fetch(`/api/monitors/${id}`, {
+      method: 'PUT',
+      body: {
+        name, type, intervalSec, timeoutMs, failThreshold, public: isPublic, config, enabled, notifierIds: notifiers.map(n => n.id),
+        group, position, downRule, locations: locations.map(l => ({ workerId: l.workerId, target: l.target })),
+      },
+    })
     toast.add({ title: enabled ? 'Monitor resumed' : 'Monitor paused', color: 'success' })
     await refresh()
   } catch (e) {
@@ -104,6 +111,20 @@ function lasted(from: string | Date, to: string | Date | null) {
       </section>
 
       <div class="grid gap-8 lg:grid-cols-2">
+        <section v-if="m.locations.length > 1 || m.locations[0]?.workerId" class="space-y-3">
+          <h2 class="text-sm font-semibold">Locations <span v-if="m.locations.length > 1" class="font-normal text-muted">· down when {{ m.downRule === 'ALL' ? 'all online locations' : 'any location' }} report down</span></h2>
+          <ul class="divide-y divide-default rounded-lg border border-default text-sm">
+            <li v-for="l in m.locations" :key="l.id" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+              <span class="size-2.5 shrink-0 rounded-full" :class="STATUS_META[l.status].dot" />
+              <span class="font-medium">{{ l.name }}</span>
+              <span v-if="l.target" class="font-mono text-xs text-muted">{{ l.target.url ?? [l.target.host, l.target.port].filter(Boolean).join(':') }}</span>
+              <span class="ms-auto max-w-72 truncate text-toned">{{ l.lastMessage ?? 'No result yet' }}</span>
+              <span class="tabular-nums text-muted">{{ l.lastLatencyMs != null ? `${l.lastLatencyMs} ms` : '–' }}</span>
+              <NuxtTime v-if="l.lastCheckedAt" :datetime="l.lastCheckedAt" relative class="text-xs text-dimmed" />
+            </li>
+          </ul>
+        </section>
+
         <section class="space-y-3">
           <h2 class="text-sm font-semibold">Outages</h2>
           <p v-if="!data.outages.length" class="text-sm text-muted">None recorded.</p>

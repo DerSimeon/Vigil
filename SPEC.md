@@ -26,9 +26,16 @@
 | PING | ICMP echo reply | host, count |
 
 Common: interval 15–60 s, timeout, `failThreshold` (consecutive failures before DOWN), enabled, public.
+Status page layout: optional `group` (section) and `position` (order). MINECRAFT `showPlayers`: `/api/status` adds `players: { online, max }` (from `lastMeta`) only while UP and not stale.
 
 Per-type config is stored as JSON and validated with zod (`server/checks/config.ts`) on write and before every check; invalid config is a failed check.
 PING uses the `ping` binary (in the image). HTTP `ignoreTls` relies on the Bun runtime (dev and prod both run on Bun).
+
+## Locations
+- A monitor has 1–10 `MonitorLocation`s: Vigil (`workerId` null) and/or workers, one per checker, each with an optional address override (`target`: `url` for HTTP, `host`/`port` for SSL, MINECRAFT, TCP, UDP, `host` for PING; none for POSTGRES).
+- Each location runs the state machine below on its own results. The monitor's state is the vote of its online locations (a result within 3 intervals + 30 s), by `downRule`: ALL = down only when every voter is down (any voter up = up); ANY = one voter down = down. No voters = no change (shown as No data).
+- Monitor DOWN holds until the vote says UP: one outage, one alert. Uptime sample per result: ALL counts a failure as up when another voter is up; ANY counts every failure. Monitor `lastMeta` only from successful results.
+- Edits take effect with the next result; pause, resume and type changes reset every location.
 
 ## State machine
 `UP` → failure → `PENDING` (counts consecutive failures) → reaches `failThreshold` → `DOWN` (open Outage, alert FIRING)
@@ -36,6 +43,13 @@ PING uses the `ping` binary (in the image). HTTP `ignoreTls` relies on the Bun r
 `PENDING` → success → `UP` (no alert)
 Paused monitors are skipped. Alerts fire only when the state changes.
 Monitors in an active maintenance window: no alerts, checks not counted in `DailyStat`.
+
+## Workers
+- A `Worker` runs checks for monitors with its `workerId` (null = Vigil's own scheduler). Same image, `bun .output/worker.mjs`; env `VIGIL_URL`, `VIGIL_WORKER_TOKEN` only (no DB, no encryption key).
+- `GET /api/worker/monitors` (Bearer worker token): enabled monitors of the worker, secrets unsealed; sets `lastPollAt`. Worker polls every 30 s.
+- `POST /api/worker/results` `{ results: [{ monitorId, ok, latencyMs?, message?, meta? }] }` (max 100, message ≤ 500, meta ≤ 2 kB): results for monitors not assigned to this worker (or disabled) are ignored; the rest go through `recordResult`, the same code as local checks. Timestamp = receipt time. Sets `lastSeenAt`.
+- Offline = no result for 90 s (polling doesn't count). One alert (`alert_uid: vigil-worker-<id>`), resolved by the next result or on deleting the worker.
+- Stale (display only, any monitor): no result for `3 × interval + 30 s` → shown as No data (`UNKNOWN`) in `/api/status` and the admin. Stored status and open outages are untouched; when results resume the state machine continues.
 
 ## Alerting
 - **Discord**: webhook URL, one embed per event (red = down, green = recovered), with cause and duration.
@@ -55,6 +69,10 @@ Monitors in an active maintenance window: no alerts, checks not counted in `Dail
 - Auth: OAuth 2.1, Vigil is its own authorization server (design from Chronos). Dynamic client registration with signed client ids (nothing stored), authorization code + PKCE S256, 60 s in-memory codes, consent page `/oauth/authorize` after Discord login, grant lifetime 1/7/30/90 days, 1 h access tokens, rotating refresh tokens (reuse revokes the grant). Tokens only valid on `/mcp`.
 - Permissions follow the user's role, re-read from the allowlist on every request: viewers get read tools, editors also write tools.
 - Read: `list_monitors`, `get_downtime`, `list_incidents`, `list_maintenance`. Write: `create_incident`, `update_incident`, `schedule_maintenance`, `update_maintenance`, `end_maintenance` (each with `announce`).
+
+## Branding
+- Env `NUXT_PUBLIC_BRAND_*` (name, primary/background/text colour, colour mode, links), parsed by `shared/branding.ts`; invalid values are dropped with a log warning. Applied as Nuxt UI CSS variables in both modes; status colours never change.
+- Folder `/app/branding` (`VIGIL_BRANDING_DIR`): `logo.svg|png`, `favicon.svg|png|ico`, `custom.css`, served at `/branding/<file>` from a fixed allowlist. Read once per process: restart to apply.
 
 ## Data retention
 - `CheckResult` raw rows: kept 30 days (deleted by an hourly cleanup job in the same scheduler).

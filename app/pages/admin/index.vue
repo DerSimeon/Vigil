@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { groupMonitors } from '../../../shared/status-view'
+
 definePageMeta({ layout: 'admin' })
 useSeoMeta({ title: 'Monitors' })
 
@@ -9,6 +11,7 @@ let timer: ReturnType<typeof setInterval>
 onMounted(() => { timer = setInterval(refresh, 15_000) })
 onBeforeUnmount(() => clearInterval(timer))
 
+const sections = computed(() => groupMonitors(monitors.value))
 const counts = computed(() => ({
   down: monitors.value.filter(m => m.status === 'DOWN').length,
   pending: monitors.value.filter(m => m.status === 'PENDING').length,
@@ -46,16 +49,20 @@ const counts = computed(() => ({
             <th class="px-4 py-2.5 text-right font-medium max-sm:hidden">30 d</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-default">
-          <tr v-for="m in monitors" :key="m.id" class="relative hover:bg-elevated/40">
+        <tbody v-for="sec in sections" :key="sec.group ?? ''" class="divide-y divide-default border-t border-default">
+          <tr v-if="sec.group">
+            <th colspan="5" class="bg-elevated/30 px-4 py-2 text-left text-xs font-semibold text-muted">{{ sec.group }}</th>
+          </tr>
+          <tr v-for="m in sec.monitors" :key="m.id" class="relative hover:bg-elevated/40">
             <td class="px-4 py-3">
               <div class="flex items-center gap-3">
-                <span class="size-2.5 shrink-0 rounded-full" :class="[STATUS_META[m.status].dot, { 'animate-pulse': m.status === 'DOWN' }]" />
+                <span class="size-2.5 shrink-0 rounded-full" :class="m.stale ? STATUS_META.UNKNOWN.dot : [STATUS_META[m.status].dot, { 'animate-pulse': m.status === 'DOWN' }]" />
                 <div class="min-w-0">
                   <NuxtLink :to="`/admin/monitors/${m.id}`" class="font-medium after:absolute after:inset-0">{{ m.name }}</NuxtLink>
-                  <p class="truncate font-mono text-xs text-muted">{{ m.target }}</p>
+                  <p class="truncate font-mono text-xs text-muted">{{ m.target }}<span v-if="m.locations.some(l => l.workerId)" class="font-sans"> · via {{ m.locations.map(l => l.name).join(' + ') }}</span></p>
                 </div>
                 <UBadge v-if="m.inMaintenance" color="info" variant="subtle" size="sm">Maintenance</UBadge>
+                <UBadge v-else-if="m.stale" color="neutral" variant="subtle" size="sm">No data</UBadge>
                 <UBadge v-else-if="m.status !== 'UP'" :color="STATUS_META[m.status].color" variant="subtle" size="sm">{{ STATUS_META[m.status].label }}</UBadge>
                 <UIcon v-if="m.public" name="i-lucide-globe" class="size-3.5 shrink-0 text-dimmed" aria-label="On the public status page" />
               </div>

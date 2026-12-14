@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { runCheck } from '../server/checks'
 import { handshake, parseStatus, readVarint, varint } from '../server/checks/minecraft'
-import { statusAccepted, transition } from '../server/checks/state'
+import { isStale, statusAccepted, transition, workerOffline } from '../server/checks/state'
 
 test('state machine: PENDING until threshold, one down event, one up event', () => {
   let s = { status: 'UP' as const as string, failStreak: 0 }
@@ -51,4 +52,33 @@ test('parseStatus waits for the whole packet, then parses JSON', () => {
   const full = Buffer.concat([varint(body.length), body])
   expect(parseStatus(full.subarray(0, 10))).toBeNull()
   expect(parseStatus(full)).toEqual({ players: { online: 3, max: 20 }, version: { name: '1.21.4' } })
+})
+
+test('isStale: older than 3 intervals + 30 s', () => {
+  const now = 1_000_000_000
+  expect(isStale(new Date(now - 209_999), 60, now)).toBe(false)
+  expect(isStale(new Date(now - 210_001), 60, now)).toBe(true)
+  expect(isStale(null, 60, now)).toBe(false)
+})
+
+test('workerOffline: no result for 90 s', () => {
+  const now = 1_000_000_000
+  expect(workerOffline(new Date(now - 89_000), now)).toBe(false)
+  expect(workerOffline(new Date(now - 91_000), now)).toBe(true)
+  expect(workerOffline(null, now)).toBe(false)
+})
+
+test('runCheck POSTGRES takes a plain connection string', async () => {
+  const r = await runCheck('POSTGRES', { connectionString: 'postgresql://x:y@127.0.0.1:1/x', query: 'SELECT 1' }, 1000)
+  expect(r.ok).toBe(false)
+  expect(r.message).not.toContain('sealed')
+})
+
+test('workerOffline: allows for the longest monitor interval', () => {
+  const now = 1_000_000_000
+  // 300 s interval, 10 s timeout: silent for 200 s is normal, not offline.
+  expect(workerOffline(new Date(now - 200_000), now, 300, 10_000)).toBe(false)
+  expect(workerOffline(new Date(now - 341_000), now, 300, 10_000)).toBe(true)
+  // Short intervals keep the 90 s floor.
+  expect(workerOffline(new Date(now - 89_000), now, 15, 3000)).toBe(false)
 })

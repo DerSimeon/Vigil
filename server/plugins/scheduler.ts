@@ -1,16 +1,15 @@
-import { runCheck } from '../checks'
+import { runCheck, type CheckResult } from '../checks'
 import type { MonitorType } from '../../shared/monitor-config'
-import { transition, type Status } from '../checks/state'
+import { locationConfig } from '../../shared/locations'
+import { WORKER_OFFLINE_MS, workerOffline } from '../checks/state'
 
 /**
- * Runs the checks in this process (single container). Every second: find due monitors, start their checks.
- * One check per monitor at a time; the next run is planned from the start of the last one, so a slow check
+ * Runs Vigil's own checks (locations without a worker) in this process. Every second: find due locations, start
+ * their checks. One check per location at a time; the next run is planned from the start of the last one, so a slow check
  * doesn't drift the interval. Hourly: drop CheckResult rows older than 30 days.
  * ponytail: one process only. Two replicas would both check and both alert; add a DB lease if that's ever needed.
  */
 const RETENTION_MS = 30 * 86_400_000
-
-type Monitor = Awaited<ReturnType<typeof prisma.monitor.findMany>>[number]
 
 export default defineNitroPlugin((nitro) => {
   const g = globalThis as { __vigilScheduler?: ReturnType<typeof setInterval> }
@@ -26,20 +25,24 @@ export default defineNitroPlugin((nitro) => {
     ticking = true
     try {
       const now = new Date()
-      const [monitors, maintenance] = await Promise.all([
-        prisma.monitor.findMany({ where: { enabled: true } }),
-        prisma.maintenance.findMany({ where: { startsAt: { lte: now }, endsAt: { gt: now } }, select: { monitors: { select: { id: true } } } }),
+      const [locations, inMaintenance] = await Promise.all([
+        // Worker locations are checked there and arrive via /api/worker/results.
+        prisma.monitorLocation.findMany({ where: { workerId: null, monitor: { is: { enabled: true } } }, include: { monitor: true } }),
+        activeMaintenanceIds(now),
       ])
-      const inMaintenance = new Set(maintenance.flatMap(m => m.monitors.map(x => x.id)))
-      for (const m of monitors) {
-        const due = nextAt.get(m.id) ?? (m.lastCheckedAt ? m.lastCheckedAt.getTime() + m.intervalSec * 1000 : 0)
-        if (running.has(m.id) || due > now.getTime()) continue
-        running.add(m.id)
-        nextAt.set(m.id, now.getTime() + m.intervalSec * 1000)
-        check(m, inMaintenance.has(m.id))
-          .catch(e => console.error(`[vigil] check of "${m.name}" failed to record:`, e))
-          .finally(() => running.delete(m.id))
+      for (const loc of locations) {
+        const due = nextAt.get(loc.id) ?? (loc.lastCheckedAt ? loc.lastCheckedAt.getTime() + loc.monitor.intervalSec * 1000 : 0)
+        if (running.has(loc.id) || due > now.getTime()) continue
+        running.add(loc.id)
+        nextAt.set(loc.id, now.getTime() + loc.monitor.intervalSec * 1000)
+        check(loc, inMaintenance.has(loc.monitorId))
+          .catch(e => console.error(`[vigil] check of "${loc.monitor.name}" failed to record:`, e))
+          .finally(() => running.delete(loc.id))
       }
+      // Forget locations that are gone (deleted, paused, moved to a worker).
+      const live = new Set(locations.map(l => l.id))
+      for (const id of nextAt.keys()) if (!live.has(id)) nextAt.delete(id)
+      await alertOfflineWorkers(now)
       if (now.getTime() - lastCleanup > 3_600_000) {
         lastCleanup = now.getTime()
         await prisma.checkResult.deleteMany({ where: { at: { lt: new Date(now.getTime() - RETENTION_MS) } } })
@@ -55,48 +58,24 @@ export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('close', () => clearInterval(g.__vigilScheduler))
 })
 
-async function check(m: Monitor, maintenance: boolean) {
-  const r = await runCheck(m.type as MonitorType, m.config, m.timeoutMs)
-  const at = new Date()
-  const t = transition(m.status as Status, m.failStreak, r.ok, m.failThreshold)
-
-  // Only if still enabled and unchanged in type: paused, deleted or retyped while the check ran = result dropped.
-  const { count } = await prisma.monitor.updateMany({
-    where: { id: m.id, enabled: true, type: m.type },
-    data: { status: t.status, failStreak: t.failStreak, lastCheckedAt: at, lastLatencyMs: r.latencyMs ?? null, lastMessage: r.message ?? null },
-  })
-  if (!count) return
-  await prisma.checkResult.create({ data: { monitorId: m.id, at, ok: r.ok, latencyMs: r.latencyMs, message: r.message, meta: r.meta as object | undefined } })
-  // Maintenance doesn't count against uptime.
-  if (!maintenance) await addToDailyStat(m.id, at, r.ok, r.latencyMs)
-
-  if (t.event === 'down') {
-    // In maintenance the outage is still recorded, but nobody is paged.
-    const outage = await prisma.outage.create({ data: { monitorId: m.id, startedAt: at, cause: r.message, alerted: !maintenance } })
-    if (!maintenance) await sendAlerts({ kind: 'down', monitor: m, outage })
-  } else if (t.event === 'up') {
-    const open = await prisma.outage.findFirst({ where: { monitorId: m.id, resolvedAt: null }, orderBy: { startedAt: 'desc' } })
-    if (open) {
-      const outage = await prisma.outage.update({ where: { id: open.id }, data: { resolvedAt: at } })
-      // Resolve what was paged, even if maintenance started since.
-      if (outage.alerted) await sendAlerts({ kind: 'up', monitor: m, outage, message: r.message })
-    }
-  }
+async function check(loc: LocationWithMonitor, inMaintenance: boolean) {
+  const m = loc.monitor
+  const config = safeUnsealConfig(m.type, m.config)
+  const r: CheckResult = config === null
+    ? { ok: false, message: "Stored secret can't be decrypted (encryption key changed?)" }
+    : await runCheck(m.type as MonitorType, locationConfig(m.type as MonitorType, config as Record<string, unknown>, loc.target as Record<string, unknown> | null), m.timeoutMs)
+  await recordResult(loc, r, new Date(), inMaintenance)
 }
 
-/** Upsert into today's (UTC) rollup. Running average of latency over all checks of the day. */
-function addToDailyStat(monitorId: string, at: Date, ok: boolean, latencyMs?: number) {
-  const day = at.toISOString().slice(0, 10)
-  const lat = latencyMs ?? null
-  // ponytail: averages over `total` incl. checks without latency (failed ones); close enough for a status page.
-  return prisma.$executeRaw`
-    INSERT INTO "DailyStat" ("monitorId", "day", "up", "total", "avgLatencyMs")
-    VALUES (${monitorId}, ${day}::date, ${ok ? 1 : 0}::int, 1, ${lat}::int)
-    ON CONFLICT ("monitorId", "day") DO UPDATE SET
-      "up" = "DailyStat"."up" + EXCLUDED."up",
-      "total" = "DailyStat"."total" + 1,
-      "avgLatencyMs" = CASE
-        WHEN EXCLUDED."avgLatencyMs" IS NULL THEN "DailyStat"."avgLatencyMs"
-        ELSE ROUND((COALESCE("DailyStat"."avgLatencyMs", EXCLUDED."avgLatencyMs")::numeric * "DailyStat"."total" + EXCLUDED."avgLatencyMs") / ("DailyStat"."total" + 1))::int
-      END`
+/** Workers silent for 90 s: one "stopped reporting" alert each (resolved by their next result). */
+async function alertOfflineWorkers(now: Date) {
+  const silent = await prisma.worker.findMany({ where: { offlineAlerted: false, lastSeenAt: { lt: new Date(now.getTime() - WORKER_OFFLINE_MS) } } })
+  if (!silent.length) return
+  const limits = await workerLimits(silent.map(w => w.id))
+  for (const w of silent) {
+    const l = limits.get(w.id)
+    if (!workerOffline(w.lastSeenAt, now.getTime(), l?.intervalSec, l?.timeoutMs)) continue
+    const { count } = await prisma.worker.updateMany({ where: { id: w.id, offlineAlerted: false }, data: { offlineAlerted: true } })
+    if (count) await sendWorkerAlert(w, 'offline')
+  }
 }

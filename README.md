@@ -19,6 +19,7 @@ Runs as one Docker container next to Postgres. Built with Nuxt 4, Nuxt UI, Prism
 - [First steps](#first-steps)
 - [Monitor types](#monitor-types)
 - [Alerts](#alerts)
+- [Workers: checking private networks](#workers-checking-private-networks)
 - [Connecting an AI (MCP)](#connecting-an-ai-mcp)
 - [Backups](#backups)
 - [Development](#development)
@@ -86,6 +87,35 @@ All settings are environment variables in `.env`.
 | `NUXT_VIEWER_DISCORD_IDS` | no | Comma-separated IDs who can look but not change anything. |
 | `VIGIL_TAG` | no | Image version, default `latest`. See [UPGRADING.md](UPGRADING.md). |
 
+### Branding
+
+Optional. Without these, Vigil looks as it does out of the box. Changes apply on restart (`docker compose up -d`).
+
+| Variable | Example | What it does |
+|---|---|---|
+| `NUXT_PUBLIC_BRAND_NAME` | `HavenBay` | Name in the headers and tab titles ("HavenBay Status"). |
+| `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, active navigation. |
+| `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background. With a text colour too, borders and panels are mixed from both. |
+| `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | Text colour. |
+| `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light`, `dark` or `system` (default: the visitor's setting). Brand colours apply in both modes. |
+| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://havenbay.de,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
+
+Colours are `#rgb` or `#rrggbb`. Invalid values are skipped with a warning in the log. Up/down colours (green, amber, red) never change.
+
+For a logo, favicon or your own CSS, mount a folder at `/app/branding` (uncomment the line in `docker-compose.yml`) with any of: `logo.svg` or `logo.png` (both headers), `favicon.svg`, `favicon.png` or `favicon.ico`, and `custom.css` (loaded last on every page, for anything the variables don't cover).
+
+Example (HavenBay): navy background, sandgold buttons, warm white text, always dark, the lighthouse emblem as logo and favicon:
+
+```sh
+NUXT_PUBLIC_BRAND_NAME=HavenBay
+NUXT_PUBLIC_BRAND_COLOR_MODE=dark
+NUXT_PUBLIC_BRAND_COLOR_BACKGROUND=#1B3A5C
+NUXT_PUBLIC_BRAND_COLOR_PRIMARY=#D6B25E
+NUXT_PUBLIC_BRAND_COLOR_TEXT=#F5F2EA
+NUXT_PUBLIC_BRAND_LINKS=Website|https://havenbay.de
+# ./branding/logo.svg and ./branding/favicon.svg: the emblem
+```
+
 People on neither list can't log in. Changes to the lists apply at someone's next login, and immediately for their AI clients.
 
 ## Reverse proxy
@@ -106,6 +136,8 @@ Caddy and nginx connect to `127.0.0.1:3000`. Don't publish port 3000 on all inte
 2. **Notifiers:** add a Discord webhook or a Grafana IRM integration (see [Alerts](#alerts)) and press **Send test**.
 3. **Monitors → New monitor:** pick a type, fill in the target, and press **Test check** before saving. Choose the notifiers it should alert, and turn on **Show on public status page** for monitors your players should see.
 4. Open `https://status.example.com/`. That's the page to share with your players.
+
+**Grouping the status page:** give monitors a **Group** (e.g. "Network") and a **Position** (lower first). Each group gets its own section, in the order of its lowest position; monitors without a group come last. Minecraft monitors have a **Show player count** switch: when on, the page shows players online / max while the server is up.
 
 ## Monitor types
 
@@ -134,6 +166,50 @@ Each monitor alerts the notifiers you pick for it, once when it goes down and on
 Pausing or deleting a monitor that's down sends a "monitoring paused" message and resolves its Grafana IRM alert, so no alert is left open.
 
 Incidents and maintenance can also be announced in Discord: the **Also post to Discord** switch sends them to the Discord notifiers of the affected monitors.
+
+## Workers: checking private networks
+
+Vigil checks everything from its own container. For services it can't reach, such as game servers or a database inside a private Docker network on another host, run a **worker** there. The worker checks the monitors assigned to it and sends the results to Vigil over HTTPS. Vigil still decides up or down, keeps the uptime and sends the alerts.
+
+The worker needs no open port, no VPN, no database and no encryption key: only Vigil's URL and its own token. It runs from the same image as Vigil.
+
+1. **Admin → Workers → New worker.** Copy the token: it is shown only once.
+2. Start the worker on the other host, in the network it should check. Template: [`deploy/worker/docker-compose.worker.yml`](deploy/worker/docker-compose.worker.yml).
+
+   ```yaml
+   services:
+     vigil-worker:
+       image: ghcr.io/dersimeon/vigil:latest
+       command: ["bun", ".output/worker.mjs"]
+       restart: unless-stopped
+       environment:
+         VIGIL_URL: https://status.example.com
+         VIGIL_WORKER_TOKEN: vgw_...
+       networks: [internal]
+   networks:
+     internal:
+       external: true
+       name: my-private-network
+   ```
+
+3. In each monitor, add the worker under **Checked from**. Use the names the services have inside that network (e.g. `postgres:5432`, `game-server:25565`).
+
+If no results arrive from a worker for 90 seconds, Vigil sends one "worker stopped reporting" alert to the notifiers of its monitors, and resolves it when results come back. Monitors with no result for 3 intervals plus 30 seconds (from a worker or not) show **No data** on the status page, and the banner says "Some systems are not reporting". Open outages stay open while there's no data: nobody has seen them recover.
+
+Tip: keep the check that players depend on from outside (e.g. the proxy's public address) on Vigil itself. If the whole host goes down, the worker goes silent, but that check turns red.
+
+Deleting a worker revokes its token. Monitors that only it checked are then checked by Vigil again.
+
+### Checking from several locations
+
+A monitor can be checked from Vigil and several workers at once. Pick them all under **Checked from**, then choose **Down when**:
+
+- **All online locations report down** (default): fewer false alarms. One location losing its network doesn't page anyone; the monitor is down only when every location that is still reporting says so. A worker that stopped reporting doesn't vote.
+- **Any location reports down**: catches problems only some locations see.
+
+Each location counts its own failures against **Down after**. There is still one outage, one alert and one uptime number per monitor; the monitor page shows each location's own state. When a location reaches the server under a different address, set it per location (host and port, or the URL for HTTP). Postgres monitors use their one connection string everywhere.
+
+Example (HavenBay proxy): Minecraft monitor on `play.havenbay.de:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `haven-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
 
 ## Connecting an AI (MCP)
 
@@ -194,6 +270,6 @@ bun run dev                        # http://localhost:3000
 ## Limits
 
 - **One instance.** The checks run inside the app. Two app containers would run every check and send every alert twice.
-- **One location.** Checks come from your server. If its own network fails, everything looks down.
+- **One location per monitor.** Each monitor is checked from Vigil or from one worker. If that network fails, its monitors look down (or show No data, for a worker).
 - **Raw check results are kept 30 days.** Daily uptime totals are kept forever.
 - **Ping** needs the container's raw-socket permission, which Docker grants by default. It fails if you drop `NET_RAW`.

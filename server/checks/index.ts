@@ -4,7 +4,6 @@ import { createSocket } from 'node:dgram'
 import { connect as tcpConnect } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import pg from 'pg'
-import { unseal } from '../utils/crypto'
 import { configSchemas, type MonitorConfig, type MonitorType } from '../../shared/monitor-config'
 import { pingMinecraft } from './minecraft'
 import { statusAccepted } from './state'
@@ -64,7 +63,7 @@ function ssl(c: MonitorConfig<'SSL'>, timeoutMs: number) {
 
 async function postgres(c: MonitorConfig<'POSTGRES'>, timeoutMs: number): Promise<CheckResult> {
   const start = performance.now()
-  const client = new pg.Client({ connectionString: unseal(c.connectionString), connectionTimeoutMillis: timeoutMs, query_timeout: timeoutMs })
+  const client = new pg.Client({ connectionString: c.connectionString, connectionTimeoutMillis: timeoutMs, query_timeout: timeoutMs })
   try {
     await client.connect()
     await client.query(c.query)
@@ -154,7 +153,10 @@ const runners: { [T in MonitorType]: (c: MonitorConfig<T>, timeoutMs: number) =>
   HTTP: http, SSL: ssl, POSTGRES: postgres, MINECRAFT: minecraft, TCP: tcp, UDP: udp, PING: ping,
 }
 
-/** Runs one check. Never throws: errors and bad config become a failed result. */
+/**
+ * Runs one check. Never throws: errors and bad config become a failed result.
+ * Config must be plain (secrets unsealed by the caller): the worker runs this without the encryption key.
+ */
 export async function runCheck(type: MonitorType, config: unknown, timeoutMs: number): Promise<CheckResult> {
   const parsed = configSchemas[type].safeParse(config)
   if (!parsed.success) return { ok: false, message: `Invalid config: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` }
