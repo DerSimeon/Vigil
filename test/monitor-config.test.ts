@@ -1,0 +1,27 @@
+import { expect, test } from 'bun:test'
+import { configSchemas, monitorDefaults, monitorSchema } from '../shared/monitor-config'
+
+const base = { ...monitorDefaults, name: 'Prod', type: 'MINECRAFT' as const }
+
+test('monitorSchema accepts new fields', () => {
+  const m = monitorSchema.parse({ ...base, group: '  HavenBay Network ', position: 2, workerId: 'w1' })
+  expect(m.group).toBe('HavenBay Network')
+  expect(m.position).toBe(2)
+  expect(m.workerId).toBe('w1')
+})
+
+test('empty group becomes null', () => {
+  expect(monitorSchema.parse({ ...base, group: '' }).group).toBeNull()
+})
+
+test('group longer than 80 rejected', () => {
+  expect(monitorSchema.safeParse({ ...base, group: 'x'.repeat(81) }).success).toBe(false)
+})
+
+test('position 1001 rejected', () => {
+  expect(monitorSchema.safeParse({ ...base, position: 1001 }).success).toBe(false)
+})
+
+test('MINECRAFT showPlayers defaults to false', () => {
+  expect(configSchemas.MINECRAFT.parse({ host: 'haven-prod' }).showPlayers).toBe(false)
+})

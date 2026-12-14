@@ -71,12 +71,21 @@ model Monitor {
   failThreshold Int         @default(3)
   enabled       Boolean     @default(true)
   public        Boolean     @default(false)
+  /// Status page section; null = no heading, listed last.
+  group         String?
+  /// Order on the status page and dashboard, lower first.
+  position      Int         @default(0)
+  /// null = checked by Vigil itself, else by this worker.
+  workerId      String?
+  worker        Worker?     @relation(fields: [workerId], references: [id], onDelete: SetNull)
 
   status        MonitorStatus @default(UNKNOWN)
   failStreak    Int           @default(0)
   lastCheckedAt DateTime?
   lastLatencyMs Int?
   lastMessage   String?
+  /// meta of the last result (e.g. Minecraft players), so the status page needs no per-monitor query.
+  lastMeta      Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -87,6 +96,24 @@ model Monitor {
   incidents    Incident[]
   maintenances Maintenance[]
   notifiers    Notifier[]
+
+  @@index([workerId])
+}
+
+/// A remote checker (e.g. inside a private Docker network). Only the token hash is stored.
+model Worker {
+  id             String    @id @default(cuid())
+  name           String
+  tokenHash      String    @unique
+  /// Last result received: this is what counts as "alive".
+  lastSeenAt     DateTime?
+  /// Last monitor list fetch, for debugging only.
+  lastPollAt     DateTime?
+  /// An "offline" alert went out and is not resolved yet.
+  offlineAlerted Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  monitors Monitor[]
 }
 
 model CheckResult {

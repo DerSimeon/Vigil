@@ -30,6 +30,9 @@ export async function readMonitorInput(event: Parameters<typeof readBody>[0], ex
   const r = monitorSchema.safeParse(body)
   if (!r.success) throw validationError(r.error)
   const config = checkedConfig(r.data.type, body?.config, existing)
+  if (r.data.workerId && !(await prisma.worker.findUnique({ where: { id: r.data.workerId }, select: { id: true } }))) {
+    throw createError({ statusCode: 422, statusMessage: 'workerId: Unknown worker', data: { issues: [{ path: 'workerId', message: 'Unknown worker' }] } })
+  }
   const ids = r.data.notifierIds.length ? (await prisma.notifier.findMany({ where: { id: { in: r.data.notifierIds } }, select: { id: true } })).map(n => n.id) : []
   return { ...r.data, config, notifierIds: ids }
 }

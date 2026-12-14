@@ -17,7 +17,7 @@ export const configSchemas = {
   }),
   SSL: z.object({ host, port: port.default(443), warnDays: z.number().int().min(0).max(365).default(14) }),
   POSTGRES: z.object({ connectionString: z.string().min(1), query: z.string().max(10_000).default('SELECT 1') }),
-  MINECRAFT: z.object({ host, port: port.default(25565) }),
+  MINECRAFT: z.object({ host, port: port.default(25565), showPlayers: z.boolean().default(false).describe('Show players online on the status page') }),
   TCP: z.object({ host, port }),
   UDP: z.object({
     host,
@@ -44,16 +44,20 @@ export const monitorSchema = z.object({
   enabled: z.boolean(),
   public: z.boolean(),
   notifierIds: z.array(z.string()).max(50),
+  /** null = checked by Vigil itself. */
+  workerId: z.string().max(40).nullable().default(null),
+  group: z.string().trim().max(80).nullable().default(null).transform(g => g || null),
+  position: z.number().int().min(-1000).max(1000).default(0),
 }).refine(m => m.timeoutMs < m.intervalSec * 1000, { path: ['timeoutMs'], message: 'Timeout must be shorter than the interval' })
 
-export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[] }
+export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[], workerId: null as string | null, group: null as string | null, position: 0 }
 
 /** Starting values for the form when a type is picked. */
 export const configDefaults: { [T in MonitorType]: Record<string, unknown> } = {
   HTTP: { url: 'https://', method: 'GET', headers: {}, acceptedStatus: ['200-299'], followRedirects: true, ignoreTls: false },
   SSL: { host: '', port: 443, warnDays: 14 },
   POSTGRES: { connectionString: '', query: 'SELECT 1' },
-  MINECRAFT: { host: '', port: 25565 },
+  MINECRAFT: { host: '', port: 25565, showPlayers: false },
   TCP: { host: '', port: 80 },
   UDP: { host: '', port: 0, payload: '', encoding: 'utf8' },
   PING: { host: '', count: 3 },
