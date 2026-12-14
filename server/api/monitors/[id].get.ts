@@ -1,4 +1,5 @@
 import { targetOf, type MonitorType } from '../../../shared/monitor-config'
+import { isStale } from '../../checks/state'
 
 const BUCKETS = 288 // 5-minute buckets over 24 h
 
@@ -6,7 +7,7 @@ const BUCKETS = 288 // 5-minute buckets over 24 h
 export default defineEventHandler(async (event) => {
   await requireUserSession(event)
   const id = getRouterParam(event, 'id')!
-  const m = await prisma.monitor.findUnique({ where: { id }, include: { notifiers: { select: { id: true, name: true, type: true } } } })
+  const m = await prisma.monitor.findUnique({ where: { id }, include: { notifiers: { select: { id: true, name: true, type: true } }, worker: { select: { name: true } } } })
   if (!m) throw createError({ statusCode: 404, statusMessage: 'Monitor not found' })
 
   const now = Date.now()
@@ -41,6 +42,8 @@ export default defineEventHandler(async (event) => {
       config: redactConfig(m.type, m.config), target: targetOf(m.type as MonitorType, m.config),
       lastCheckedAt: m.lastCheckedAt, lastLatencyMs: m.lastLatencyMs, lastMessage: m.lastMessage,
       notifiers: m.notifiers,
+      group: m.group, position: m.position, workerId: m.workerId, workerName: m.worker?.name ?? null,
+      stale: m.enabled && isStale(m.lastCheckedAt, m.intervalSec, now),
     },
     stats: {
       uptime24h: results.length ? (ok24 / results.length) * 100 : null,

@@ -1,4 +1,5 @@
 import { targetOf, type MonitorType } from '../../../shared/monitor-config'
+import { isStale } from '../../checks/state'
 
 /** Dashboard list. Any signed-in user. No configs (secrets), only a target summary. */
 export default defineEventHandler(async (event) => {
@@ -7,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const monthAgo = new Date(now - 30 * 86_400_000)
   monthAgo.setUTCHours(0, 0, 0, 0)
   const [monitors, day, month, maintenance] = await Promise.all([
-    prisma.monitor.findMany({ orderBy: { name: 'asc' } }),
+    prisma.monitor.findMany({ orderBy: { name: 'asc' }, include: { worker: { select: { name: true } } } }),
     prisma.checkResult.groupBy({ by: ['monitorId', 'ok'], where: { at: { gte: new Date(now - 86_400_000) } }, _count: { _all: true } }),
     prisma.dailyStat.groupBy({ by: ['monitorId'], where: { day: { gte: monthAgo } }, _sum: { up: true, total: true } }),
     prisma.maintenance.findMany({ where: { startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, select: { monitors: { select: { id: true } } } }),
@@ -25,6 +26,8 @@ export default defineEventHandler(async (event) => {
       lastCheckedAt: m.lastCheckedAt, lastLatencyMs: m.lastLatencyMs, lastMessage: m.lastMessage,
       uptime24h: pct(up, total), uptime30d: pct(mo?._sum.up ?? 0, mo?._sum.total ?? 0),
       inMaintenance: inMaintenance.has(m.id),
+      group: m.group, position: m.position, workerId: m.workerId, workerName: m.worker?.name ?? null,
+      stale: m.enabled && isStale(m.lastCheckedAt, m.intervalSec, now),
     }
   })
 })

@@ -6,6 +6,7 @@ const props = defineProps<{
   monitor?: {
     id: string, name: string, type: MonitorType, intervalSec: number, timeoutMs: number, failThreshold: number,
     enabled: boolean, public: boolean, config: Record<string, unknown>, notifiers: { id: string }[]
+    workerId: string | null, group: string | null, position: number
   }
 }>()
 
@@ -19,6 +20,9 @@ const state = reactive({
   enabled: props.monitor?.enabled ?? monitorDefaults.enabled,
   public: props.monitor?.public ?? monitorDefaults.public,
   notifierIds: props.monitor?.notifiers.map(n => n.id) ?? [],
+  workerId: props.monitor?.workerId ?? monitorDefaults.workerId,
+  group: props.monitor?.group ?? '',
+  position: props.monitor?.position ?? monitorDefaults.position,
   config: structuredClone(props.monitor?.config ?? configDefaults.HTTP) as Record<string, any>,
 })
 
@@ -29,7 +33,13 @@ watch(() => state.type, (type) => {
 })
 
 const typeItems = MONITOR_TYPES.map(t => ({ label: TYPE_LABELS[t], value: t }))
-const { data: notifiers } = await useFetch('/api/notifiers', { default: () => [] })
+const [{ data: notifiers }, { data: workers }, { data: monitorList }] = await Promise.all([
+  useFetch('/api/notifiers', { default: () => [] }),
+  useFetch('/api/workers', { default: () => [] }),
+  useFetch('/api/monitors', { default: () => [] }),
+])
+const checkerItems = computed(() => [{ label: 'Vigil', value: null as string | null }, ...workers.value.map(w => ({ label: `Worker: ${w.name}`, value: w.id as string | null }))])
+const groupSuggestions = computed(() => [...new Set(monitorList.value.map(m => m.group).filter(Boolean))] as string[])
 
 // HTTP helpers: header lines and status ranges as text.
 const headersText = computed({
@@ -168,12 +178,30 @@ async function test() {
       </template>
 
       <div class="flex flex-wrap items-center gap-3">
-        <UButton color="neutral" variant="outline" icon="i-lucide-play" :loading="testing" @click="test">Test check</UButton>
+        <UButton color="neutral" variant="outline" icon="i-lucide-play" :loading="testing" :disabled="!!state.workerId" @click="test">Test check</UButton>
+        <p v-if="state.workerId" class="text-sm text-muted">Runs on the worker; save and watch the result.</p>
         <p v-if="testResult" class="flex items-center gap-1.5 text-sm" :class="testResult.ok ? 'text-success' : 'text-error'" role="status">
           <UIcon :name="testResult.ok ? 'i-lucide-check' : 'i-lucide-x'" />
           {{ testResult.ok ? 'Up' : 'Down' }}<template v-if="testResult.latencyMs != null"> · {{ testResult.latencyMs }} ms</template><template v-if="testResult.message"> · {{ testResult.message }}</template>
         </p>
       </div>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="text-sm font-semibold">Where and how it shows</h2>
+      <div class="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
+        <UFormField label="Checked from" name="workerId" help="A worker checks inside a network Vigil can't reach.">
+          <USelect v-model="state.workerId" :items="checkerItems" class="w-full" />
+        </UFormField>
+        <UFormField label="Group" name="group" help="Section on the status page. Optional.">
+          <UInput v-model="state.group" list="vigil-groups" placeholder="Network" class="w-full" />
+          <datalist id="vigil-groups"><option v-for="g in groupSuggestions" :key="g" :value="g" /></datalist>
+        </UFormField>
+        <UFormField label="Position" name="position" help="Lower first">
+          <UInputNumber v-model="state.position" :min="-1000" :max="1000" class="w-full" />
+        </UFormField>
+      </div>
+      <USwitch v-if="state.type === 'MINECRAFT'" v-model="state.config.showPlayers" label="Show player count on status page" />
     </section>
 
     <section class="space-y-4">

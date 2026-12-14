@@ -5,6 +5,7 @@ const links = computed(() => [
   { label: 'Monitors', to: '/admin', icon: 'i-lucide-activity', exact: true },
   { label: 'Incidents', to: '/admin/incidents', icon: 'i-lucide-megaphone' },
   { label: 'Maintenance', to: '/admin/maintenance', icon: 'i-lucide-wrench' },
+  { label: 'Workers', to: '/admin/workers', icon: 'i-lucide-server' },
   { label: 'AI access', to: '/admin/connections', icon: 'i-lucide-bot' },
   ...(editor.value ? [{ label: 'Notifiers', to: '/admin/notifiers', icon: 'i-lucide-bell' }] : []),
 ])
