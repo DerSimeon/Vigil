@@ -192,13 +192,24 @@ The worker needs no open port, no VPN, no database and no encryption key: only V
        name: my-private-network
    ```
 
-3. In each monitor, set **Checked from** to the worker. Use the names the services have inside that network (e.g. `postgres:5432`, `game-server:25565`).
+3. In each monitor, add the worker under **Checked from**. Use the names the services have inside that network (e.g. `postgres:5432`, `game-server:25565`).
 
 If no results arrive from a worker for 90 seconds, Vigil sends one "worker stopped reporting" alert to the notifiers of its monitors, and resolves it when results come back. Monitors with no result for 3 intervals plus 30 seconds (from a worker or not) show **No data** on the status page, and the banner says "Some systems are not reporting". Open outages stay open while there's no data: nobody has seen them recover.
 
 Tip: keep the check that players depend on from outside (e.g. the proxy's public address) on Vigil itself. If the whole host goes down, the worker goes silent, but that check turns red.
 
-Deleting a worker revokes its token. Its monitors are then checked by Vigil again.
+Deleting a worker revokes its token. Monitors that only it checked are then checked by Vigil again.
+
+### Checking from several locations
+
+A monitor can be checked from Vigil and several workers at once. Pick them all under **Checked from**, then choose **Down when**:
+
+- **All online locations report down** (default): fewer false alarms. One location losing its network doesn't page anyone; the monitor is down only when every location that is still reporting says so. A worker that stopped reporting doesn't vote.
+- **Any location reports down**: catches problems only some locations see.
+
+Each location counts its own failures against **Down after**. There is still one outage, one alert and one uptime number per monitor; the monitor page shows each location's own state. When a location reaches the server under a different address, set it per location (host and port, or the URL for HTTP). Postgres monitors use their one connection string everywhere.
+
+Example (HavenBay proxy): Minecraft monitor on `play.havenbay.de:25565`, checked from **Vigil** (players' view from outside) and from the worker with the address `haven-proxy:25577` (inside the Docker network), down when **all** report down. A network problem between Vigil and the host no longer pages anyone, as long as the proxy answers inside.
 
 ## Connecting an AI (MCP)
 

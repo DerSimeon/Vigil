@@ -84,9 +84,9 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
-### Unreleased (workers, groups, branding)
+### Unreleased (workers, groups, branding, several locations)
 
-One database migration, additive only: it runs by itself on start. Nothing to do. Optional new features: workers (README → Workers), monitor groups and player counts, and branding variables plus a `./branding` volume (compare your `docker-compose.yml` and `.env` with the current ones).
+Two database migrations; they run by themselves on start. Nothing to do. The second moves each monitor's "checked from" into a location of its own, with its current state: every existing monitor keeps behaving and counting uptime exactly as before. Optional new features: workers (README → Workers), monitor groups and player counts, and branding variables plus a `./branding` volume (compare your `docker-compose.yml` and `.env` with the current ones).
 
 ### 0.1.0
 

@@ -31,6 +31,12 @@ Status page layout: optional `group` (section) and `position` (order). MINECRAFT
 Per-type config is stored as JSON and validated with zod (`server/checks/config.ts`) on write and before every check; invalid config is a failed check.
 PING uses the `ping` binary (in the image). HTTP `ignoreTls` relies on the Bun runtime (dev and prod both run on Bun).
 
+## Locations
+- A monitor has 1–10 `MonitorLocation`s: Vigil (`workerId` null) and/or workers, one per checker, each with an optional address override (`target`: `url` for HTTP, `host`/`port` for SSL, MINECRAFT, TCP, UDP, `host` for PING; none for POSTGRES).
+- Each location runs the state machine below on its own results. The monitor's state is the vote of its online locations (a result within 3 intervals + 30 s), by `downRule`: ALL = down only when every voter is down (any voter up = up); ANY = one voter down = down. No voters = no change (shown as No data).
+- Monitor DOWN holds until the vote says UP: one outage, one alert. Uptime sample per result: ALL counts a failure as up when another voter is up; ANY counts every failure. Monitor `lastMeta` only from successful results.
+- Edits take effect with the next result; pause, resume and type changes reset every location.
+
 ## State machine
 `UP` → failure → `PENDING` (counts consecutive failures) → reaches `failThreshold` → `DOWN` (open Outage, alert FIRING)
 `DOWN` → success → `UP` (close Outage, alert RESOLVED)
