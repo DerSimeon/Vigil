@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { groupMonitors, overallStatus } from '../../shared/status-view'
 
-useSeoMeta({ title: 'Status', description: 'Current service status' })
+const brand = useBrand()
+useSeoMeta({ title: 'Status', description: () => `Current status of ${brand.value.name}` })
 
 const { data, refresh } = await useFetch('/api/status')
 
@@ -62,7 +63,15 @@ function barLabel(day: string, ratio: number | null) {
 
 <template>
   <main class="mx-auto max-w-3xl px-4 py-12 space-y-8">
-    <h1 class="text-2xl font-semibold">Status</h1>
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <h1 class="flex items-center gap-3 text-2xl font-semibold">
+        <img v-if="brand.files.logo" :src="brand.files.logo" alt="" class="size-12">
+        {{ brand.name }} Status
+      </h1>
+      <nav v-if="brand.links.length" aria-label="Links" class="flex flex-wrap gap-1">
+        <UButton v-for="l in brand.links" :key="l.url" :to="l.url" target="_blank" rel="noopener" color="neutral" variant="ghost" size="sm" trailing-icon="i-lucide-arrow-up-right">{{ l.label }}</UButton>
+      </nav>
+    </header>
 
     <UAlert :color="overall.color" variant="subtle" :title="overall.text" />
 

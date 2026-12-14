@@ -21,7 +21,7 @@ interface MonitorRow<D, S extends string> {
  * Stale (no result for a while) shows as UNKNOWN. Players only when switched on, UP and fresh.
  */
 export function publicMonitor<D, S extends string>(m: MonitorRow<D, S>, now: number) {
-  const status: S | 'UNKNOWN' = isStale(m.lastCheckedAt, m.intervalSec, now) ? 'UNKNOWN' : m.status
+  const status: S | 'UNKNOWN' = m.status !== 'PAUSED' && isStale(m.lastCheckedAt, m.intervalSec, now) ? 'UNKNOWN' : m.status
   const meta = (m.lastMeta ?? {}) as { playersOnline?: unknown, playersMax?: unknown }
   const showPlayers = m.type === 'MINECRAFT' && (m.config as { showPlayers?: boolean } | null)?.showPlayers === true
   const players = showPlayers && status === 'UP' && typeof meta.playersOnline === 'number' && typeof meta.playersMax === 'number'

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { user, clear } = useUserSession()
+const brand = useBrand()
 const editor = useEditor()
 const links = computed(() => [
   { label: 'Monitors', to: '/admin', icon: 'i-lucide-activity', exact: true },
@@ -20,7 +21,10 @@ async function logout() {
   <div class="min-h-dvh">
     <header class="border-b border-default">
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
-        <NuxtLink to="/admin" class="font-semibold tracking-tight">Vigil</NuxtLink>
+        <NuxtLink to="/admin" class="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
+          <img v-if="brand.files.logo" :src="brand.files.logo" alt="" class="size-7">
+          {{ brand.name }}
+        </NuxtLink>
         <UNavigationMenu :items="links" :ui="{ linkLabel: 'max-sm:sr-only' }" class="min-w-0" />
         <div class="ms-auto flex items-center gap-1">
           <UButton to="/" color="neutral" variant="ghost" icon="i-lucide-globe" class="max-sm:hidden">Status page</UButton>

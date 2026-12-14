@@ -87,6 +87,35 @@ All settings are environment variables in `.env`.
 | `NUXT_VIEWER_DISCORD_IDS` | no | Comma-separated IDs who can look but not change anything. |
 | `VIGIL_TAG` | no | Image version, default `latest`. See [UPGRADING.md](UPGRADING.md). |
 
+### Branding
+
+Optional. Without these, Vigil looks as it does out of the box. Changes apply on restart (`docker compose up -d`).
+
+| Variable | Example | What it does |
+|---|---|---|
+| `NUXT_PUBLIC_BRAND_NAME` | `HavenBay` | Name in the headers and tab titles ("HavenBay Status"). |
+| `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, active navigation. |
+| `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background. With a text colour too, borders and panels are mixed from both. |
+| `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | Text colour. |
+| `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light`, `dark` or `system` (default: the visitor's setting). Brand colours apply in both modes. |
+| `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://havenbay.de,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
+
+Colours are `#rgb` or `#rrggbb`. Invalid values are skipped with a warning in the log. Up/down colours (green, amber, red) never change.
+
+For a logo, favicon or your own CSS, mount a folder at `/app/branding` (uncomment the line in `docker-compose.yml`) with any of: `logo.svg` or `logo.png` (both headers), `favicon.svg`, `favicon.png` or `favicon.ico`, and `custom.css` (loaded last on every page, for anything the variables don't cover).
+
+Example (HavenBay): navy background, sandgold buttons, warm white text, always dark, the lighthouse emblem as logo and favicon:
+
+```sh
+NUXT_PUBLIC_BRAND_NAME=HavenBay
+NUXT_PUBLIC_BRAND_COLOR_MODE=dark
+NUXT_PUBLIC_BRAND_COLOR_BACKGROUND=#1B3A5C
+NUXT_PUBLIC_BRAND_COLOR_PRIMARY=#D6B25E
+NUXT_PUBLIC_BRAND_COLOR_TEXT=#F5F2EA
+NUXT_PUBLIC_BRAND_LINKS=Website|https://havenbay.de
+# ./branding/logo.svg and ./branding/favicon.svg: the emblem
+```
+
 People on neither list can't log in. Changes to the lists apply at someone's next login, and immediately for their AI clients.
 
 ## Reverse proxy

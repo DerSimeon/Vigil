@@ -58,3 +58,7 @@ test('overallStatus precedence', () => {
   expect(overallStatus([], [], false)).toEqual({ color: 'neutral', text: 'No public monitors yet' })
   expect(overallStatus([m('UP')], [], false)).toEqual({ color: 'success', text: 'All systems operational' })
 })
+
+test('paused monitor stays PAUSED, not stale', () => {
+  expect(publicMonitor({ ...mc, status: 'PAUSED', lastCheckedAt: new Date(now - 86_400_000) }, now).status).toBe('PAUSED')
+})
