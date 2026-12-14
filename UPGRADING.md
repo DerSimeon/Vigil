@@ -84,6 +84,17 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.2.1 (worker healthcheck)
+
+No database migration. If you run a worker, add its healthcheck to the worker's compose file, as in [`deploy/worker/docker-compose.worker.yml`](deploy/worker/docker-compose.worker.yml). Without it the worker inherits the app's healthcheck and always shows as unhealthy:
+
+```yaml
+    healthcheck:
+      test: ["CMD", "bun", ".output/worker.mjs", "--healthcheck"]
+      interval: 30s
+      start_period: 30s
+```
+
 ### 0.2.0 (workers, groups, branding, several locations)
 
 Four database migrations; they run by themselves on start. Nothing to do. The second moves each monitor's "checked from" into a location of its own, with its current state: every existing monitor keeps behaving and counting uptime exactly as before. Optional new features: workers (README → Workers), monitor groups and player counts, and branding variables plus a `./branding` volume (compare your `docker-compose.yml` and `.env` with the current ones).
