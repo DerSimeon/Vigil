@@ -84,6 +84,10 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.4.2 (badge caching)
+
+No database migration. Pull the new image and restart. If a CDN such as Cloudflare sits in front, purge `/badge.svg*` once so old copies go away.
+
 ### 0.4.1 (smoother response time chart)
 
 No database migration. Nothing to do: pull the new image and restart.
