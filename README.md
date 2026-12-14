@@ -182,6 +182,10 @@ The worker needs no open port, no VPN, no database and no encryption key: only V
        image: ghcr.io/dersimeon/vigil:latest
        command: ["bun", ".output/worker.mjs"]
        restart: unless-stopped
+       healthcheck:
+         test: ["CMD", "bun", ".output/worker.mjs", "--healthcheck"]
+         interval: 30s
+         start_period: 30s
        environment:
          VIGIL_URL: https://status.example.com
          VIGIL_WORKER_TOKEN: vgw_...
@@ -197,6 +201,8 @@ The worker needs no open port, no VPN, no database and no encryption key: only V
 If no results arrive from a worker for 90 seconds, Vigil sends one "worker stopped reporting" alert to the notifiers of its monitors, and resolves it when results come back. Monitors with no result for 3 intervals plus 30 seconds (from a worker or not) show **No data** on the status page, and the banner says "Some systems are not reporting". Open outages stay open while there's no data: nobody has seen them recover.
 
 Tip: keep the check that players depend on from outside (e.g. the proxy's public address) on Vigil itself. If the whole host goes down, the worker goes silent, but that check turns red.
+
+**Health:** `bun .output/worker.mjs --healthcheck` exits 0 when the worker has reached Vigil in the last 90 seconds, otherwise 1 (with the reason). The template uses it as the container's healthcheck, so `docker ps` shows a worker that can't reach Vigil, or whose token was revoked, as unhealthy. Set the healthcheck in the worker's compose file: the image's built-in one checks the Vigil app and always fails for a worker. The heartbeat is a file in the temp folder; set `VIGIL_WORKER_HEALTH_FILE` to move it.
 
 Deleting a worker revokes its token. Monitors that only it checked are then checked by Vigil again.
 
@@ -270,6 +276,6 @@ bun run dev                        # http://localhost:3000
 ## Limits
 
 - **One instance.** The checks run inside the app. Two app containers would run every check and send every alert twice.
-- **One location per monitor.** Each monitor is checked from Vigil or from one worker. If that network fails, its monitors look down (or show No data, for a worker).
+- **A location only votes while it reports.** A monitor checked only from a worker shows No data while that worker can't reach Vigil. Add Vigil or a second worker as a location to keep a vote.
 - **Raw check results are kept 30 days.** Daily uptime totals are kept forever.
 - **Ping** needs the container's raw-socket permission, which Docker grants by default. It fails if you drop `NET_RAW`.
