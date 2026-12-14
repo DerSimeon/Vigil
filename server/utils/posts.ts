@@ -23,6 +23,7 @@ export async function createIncident(a: { title: string, message: string, impact
         fields: [{ name: 'Status', value: a.state.toLowerCase(), inline: true }, ...(monitors.length ? [{ name: 'Affected', value: monitors.map(m => m.name).join(', '), inline: true }] : [])],
       })
     : null
+  await notifySubscribers({ kind: 'incident', title: a.title, message: a.message, state: a.state, impact: a.impact, resolved: false, isNew: true })
   return { incident, announced }
 }
 
@@ -46,6 +47,7 @@ export async function updateIncident(id: string, a: { message: string, state?: I
         fields: [{ name: 'Status', value: state.toLowerCase(), inline: true }],
       })
     : null
+  await notifySubscribers({ kind: 'incident', title: incident.title, message: a.message, state, impact: incident.impact, resolved: state === 'RESOLVED', isNew: false })
   return { incident, announced }
 }
 
@@ -55,7 +57,7 @@ type WindowInput = { title: string, description?: string, startsAt: Date, endsAt
 async function checkWindow(a: WindowInput) {
   if (a.endsAt <= a.startsAt) throw fail(422, 'endsAt must be after startsAt')
   if (a.endsAt <= new Date()) throw fail(422, 'endsAt is in the past')
-  const monitors = await prisma.monitor.findMany({ where: { id: { in: a.monitorIds } }, select: { id: true, name: true } })
+  const monitors = await prisma.monitor.findMany({ where: { id: { in: a.monitorIds } }, select: { id: true, name: true, public: true, translations: true } })
   if (!monitors.length || monitors.length !== new Set(a.monitorIds).size) throw fail(422, 'Pick at least one existing monitor')
   return monitors
 }
@@ -71,6 +73,7 @@ export async function scheduleMaintenance(a: WindowInput & { author: string }) {
     data: { title: a.title, description: a.description || null, startsAt: a.startsAt, endsAt: a.endsAt, author: a.author, monitors: { connect: monitors.map(m => ({ id: m.id })) } },
   })
   const announced = a.announce ? await announce(monitors.map(m => m.id), windowEmbed('Scheduled maintenance', a, monitors)) : null
+  await notifySubscribers({ kind: 'maintenance', what: 'scheduled', ...a, monitors: monitors.filter(m => m.public) })
   return { maintenance, announced }
 }
 
@@ -85,6 +88,7 @@ export async function updateMaintenance(id: string, a: WindowInput) {
     data: { title: a.title, description: a.description || null, startsAt: a.startsAt, endsAt: a.endsAt, monitors: { set: monitors.map(m => ({ id: m.id })) } },
   })
   const announced = a.announce ? await announce(monitors.map(m => m.id), windowEmbed('Maintenance changed', a, monitors)) : null
+  await notifySubscribers({ kind: 'maintenance', what: 'changed', ...a, monitors: monitors.filter(m => m.public) })
   return { maintenance, announced }
 }
 
@@ -100,5 +104,6 @@ export async function endMaintenance(id: string, announceIt: boolean) {
   const announced = announceIt
     ? await announce(m.monitors.map(x => x.id), { title: `${started ? 'Maintenance finished' : 'Maintenance cancelled'}: ${m.title}`, color: COLORS.RESOLVED, url: publicUrl(), timestamp: now.toISOString() })
     : null
+  await notifySubscribers({ kind: 'maintenance', what: started ? 'ended' : 'cancelled', title: m.title, startsAt: m.startsAt, endsAt: now, monitors: [] })
   return { result: started ? 'ended' as const : 'cancelled' as const, announced }
 }

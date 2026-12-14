@@ -38,3 +38,17 @@ export function workerOffline(lastSeenAt: Date | string | null, now: number, max
   const limit = Math.max(WORKER_OFFLINE_MS, maxIntervalSec * 1000 + maxTimeoutMs + STALE_GRACE_MS)
   return lastSeenAt != null && now - new Date(lastSeenAt).getTime() > limit
 }
+
+/**
+ * Response-time state. Slow after `threshold` successful checks in a row over `slowMs`; one fast success ends it.
+ * Failed checks (and checks without a time) leave it alone: down is the up/down machine's business.
+ */
+export function slowStep(slow: boolean, streak: number, ok: boolean, latencyMs: number | null | undefined, slowMs: number | null, threshold: number) {
+  if (slowMs === null) return { slow: false, streak: 0, event: slow ? 'fast' as const : null }
+  if (!ok || latencyMs == null) return { slow, streak, event: null }
+  if (latencyMs > slowMs) {
+    const n = streak + 1
+    return !slow && n >= threshold ? { slow: true, streak: n, event: 'slow' as const } : { slow, streak: n, event: null }
+  }
+  return { slow: false, streak: 0, event: slow ? 'fast' as const : null }
+}

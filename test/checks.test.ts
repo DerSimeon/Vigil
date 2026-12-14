@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { runCheck } from '../server/checks'
 import { handshake, parseStatus, readVarint, varint } from '../server/checks/minecraft'
-import { isStale, statusAccepted, transition, workerOffline } from '../server/checks/state'
+import { isStale, slowStep, statusAccepted, transition, workerOffline } from '../server/checks/state'
 
 test('state machine: PENDING until threshold, one down event, one up event', () => {
   let s = { status: 'UP' as const as string, failStreak: 0 }
@@ -81,4 +81,17 @@ test('workerOffline: allows for the longest monitor interval', () => {
   expect(workerOffline(new Date(now - 341_000), now, 300, 10_000)).toBe(true)
   // Short intervals keep the 90 s floor.
   expect(workerOffline(new Date(now - 89_000), now, 15, 3000)).toBe(false)
+})
+
+test('slowStep: slow after threshold slow successes, fast after one quick one, failures ignored', () => {
+  let s = { slow: false, streak: 0 }
+  const events: (string | null)[] = []
+  for (const [ok, ms] of [[true, 900], [false, null], [true, 900], [true, 900], [true, 950], [true, 100]] as const) {
+    const r = slowStep(s.slow, s.streak, ok, ms, 500, 3)
+    events.push(r.event)
+    s = r
+  }
+  expect(events).toEqual([null, null, null, 'slow', null, 'fast'])
+  expect(s).toEqual({ slow: false, streak: 0, event: 'fast' })
+  expect(slowStep(true, 4, true, 900, null, 3)).toEqual({ slow: false, streak: 0, event: 'fast' })
 })

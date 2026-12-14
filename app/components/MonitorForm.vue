@@ -8,6 +8,7 @@ const props = defineProps<{
     id: string, name: string, type: MonitorType, intervalSec: number, timeoutMs: number, failThreshold: number,
     enabled: boolean, public: boolean, config: Record<string, unknown>, notifiers: { id: string }[]
     group: string | null, position: number, downRule: 'ALL' | 'ANY'
+    description: string | null, slowMs: number | null, translations: unknown
     locations: { workerId: string | null, target: Record<string, unknown> | null }[]
   }
 }>()
@@ -15,6 +16,9 @@ const props = defineProps<{
 const editing = !!props.monitor
 const state = reactive({
   name: props.monitor?.name ?? '',
+  description: props.monitor?.description ?? '',
+  slowMs: props.monitor?.slowMs ?? null as number | null,
+  translations: structuredClone(toRaw((props.monitor?.translations ?? {}) as Record<string, Record<string, string>>)),
   type: (props.monitor?.type ?? 'HTTP') as MonitorType,
   intervalSec: props.monitor?.intervalSec ?? monitorDefaults.intervalSec,
   timeoutMs: props.monitor?.timeoutMs ?? monitorDefaults.timeoutMs,
@@ -35,6 +39,11 @@ watch(() => state.type, (type) => {
   const { host, port } = state.config
   state.config = { ...structuredClone(configDefaults[type]), ...(host !== undefined && 'host' in configDefaults[type] ? { host } : {}), ...(port && 'port' in configDefaults[type] && type !== 'SSL' && type !== 'MINECRAFT' ? { port } : {}) }
 })
+
+// One block per language in i18n/ besides English (the base text above). Empty fields fall back to English.
+const { languages } = useI18n()
+const otherLangs = computed(() => languages.value.filter(l => l.code !== 'en'))
+watchEffect(() => { for (const l of otherLangs.value) state.translations[l.code] ??= {} })
 
 const typeItems = MONITOR_TYPES.map(t => ({ label: TYPE_LABELS[t], value: t }))
 const [{ data: notifiers }, { data: workers }, { data: monitorList }] = await Promise.all([
@@ -122,6 +131,9 @@ async function test() {
         <USelect v-model="state.type" :items="typeItems" class="w-full" />
       </UFormField>
     </section>
+    <UFormField label="Short description" name="description" help="Shown under the name on the status page. Optional, up to 300 characters.">
+      <UInput v-model="state.description" maxlength="300" placeholder="Where players connect" class="w-full" />
+    </UFormField>
 
     <section class="space-y-4">
       <h2 class="text-sm font-semibold">What to check</h2>
@@ -252,6 +264,9 @@ async function test() {
           <UInputNumber v-model="state.failThreshold" :min="1" :max="20" class="w-full" />
         </UFormField>
       </div>
+      <UFormField label="Slow above" name="slowMs" help="Milliseconds. Slow after 3 slow checks in a row: shown on the status page and alerted. Empty = off.">
+        <UInputNumber v-model="state.slowMs" :min="1" :max="60000" :step="50" placeholder="Off" class="w-40" />
+      </UFormField>
       <UFormField label="Alert to" name="notifierIds" :help="notifiers.length ? undefined : 'No notifiers yet. Add Discord or Grafana IRM under Notifiers.'">
         <USelectMenu
           v-model="state.notifierIds"
@@ -266,6 +281,25 @@ async function test() {
         <USwitch v-model="state.public" label="Show on public status page" />
         <USwitch v-model="state.enabled" label="Active" :description="state.enabled ? undefined : 'Paused: no checks, no alerts'" />
       </div>
+    </section>
+
+    <section v-if="otherLangs.length" class="space-y-4">
+      <div>
+        <h2 class="text-sm font-semibold">Translations</h2>
+        <p class="text-sm text-muted">Optional. Visitors who read another language see these; empty fields show the English text.</p>
+      </div>
+      <fieldset v-for="l in otherLangs" :key="l.code" class="grid gap-4 rounded-lg border border-default p-4 sm:grid-cols-2">
+        <legend class="px-1 text-sm font-medium">{{ l.name }}</legend>
+        <UFormField label="Name" :name="`translations.${l.code}.name`">
+          <UInput v-model="state.translations[l.code]!.name" :placeholder="state.name" maxlength="80" class="w-full" />
+        </UFormField>
+        <UFormField label="Group" :name="`translations.${l.code}.group`">
+          <UInput v-model="state.translations[l.code]!.group" :placeholder="state.group" maxlength="80" class="w-full" />
+        </UFormField>
+        <UFormField label="Short description" :name="`translations.${l.code}.description`" class="sm:col-span-2">
+          <UInput v-model="state.translations[l.code]!.description" :placeholder="state.description" maxlength="300" class="w-full" />
+        </UFormField>
+      </fieldset>
     </section>
 
     <UAlert v-if="error" color="error" variant="subtle" :title="error" />

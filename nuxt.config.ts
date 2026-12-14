@@ -3,6 +3,8 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui', 'nuxt-auth-utils'],
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
+  // Language files: every i18n/<code>.json is a language (server/utils/i18n.ts).
+  nitro: { serverAssets: [{ baseName: 'i18n', dir: '../i18n' }] },
   runtimeConfig: {
     // Comma-separated Discord user IDs. Env: NUXT_EDITOR_DISCORD_IDS / NUXT_VIEWER_DISCORD_IDS
     editorDiscordIds: '',

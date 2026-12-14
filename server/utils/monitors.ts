@@ -2,6 +2,7 @@ import type { ZodError } from 'zod'
 import { seal, unseal } from './crypto'
 import { configSchemas, monitorSchema, type MonitorType } from '../../shared/monitor-config'
 import { cleanTarget } from '../../shared/locations'
+import { cleanTranslations } from '../../shared/i18n'
 import { Prisma, type MonitorStatus } from '../generated/prisma/client'
 import { isStale } from '../checks/state'
 
@@ -41,7 +42,8 @@ export async function checkMonitorInput(raw: unknown, existing?: { type: string,
   const config = checkedConfig(r.data.type, body?.config, existing)
   const locations = await checkedLocations(r.data.type, r.data.locations)
   const ids = r.data.notifierIds.length ? (await prisma.notifier.findMany({ where: { id: { in: r.data.notifierIds } }, select: { id: true } })).map(n => n.id) : []
-  return { ...r.data, config, notifierIds: ids, locations }
+  const translations = cleanTranslations(r.data.translations, (await languages()).map(l => l.code))
+  return { ...r.data, config, notifierIds: ids, locations, translations }
 }
 
 /** Config ready for runCheck: secrets unsealed. Only for checks (local or sent to an authenticated worker). */
@@ -114,24 +116,30 @@ export function redactConfig(type: string, config: unknown) {
 
 type MonitorInput = Awaited<ReturnType<typeof checkMonitorInput>>
 
-export async function createMonitor({ notifierIds, locations, ...data }: MonitorInput) {
+export async function createMonitor({ notifierIds, locations, translations, ...data }: MonitorInput) {
   return prisma.monitor.create({
     data: {
-      ...data, config: data.config as object, status: data.enabled ? 'UNKNOWN' : 'PAUSED', notifiers: { connect: notifierIds.map(id => ({ id })) },
+      ...data, config: data.config as object, translations: translations ?? Prisma.DbNull,
+      status: data.enabled ? 'UNKNOWN' : 'PAUSED', notifiers: { connect: notifierIds.map(id => ({ id })) },
       locations: { create: locations.map(l => ({ workerId: l.workerId, target: (l.target as object | null) ?? Prisma.DbNull })) },
     },
   })
 }
 
-export async function updateMonitor(existing: { id: string, type: string, enabled: boolean }, { notifierIds, locations, ...data }: MonitorInput) {
+export async function updateMonitor(existing: { id: string, type: string, enabled: boolean, slowMs: number | null }, { notifierIds, locations, translations, ...data }: MonitorInput) {
   const { id } = existing
   const pausing = existing.enabled && !data.enabled
   const resuming = !existing.enabled && data.enabled
+  // A new slow limit (or a pause) starts the slow count over; an open slow period ends quietly.
+  const slowReset = pausing || existing.slowMs !== data.slowMs
+  if (slowReset) await prisma.slowPeriod.updateMany({ where: { monitorId: id, resolvedAt: null }, data: { resolvedAt: new Date() } })
   await prisma.monitor.update({
     where: { id },
     data: {
       ...data,
       config: data.config as object,
+      translations: translations ?? Prisma.DbNull,
+      ...(slowReset ? { slow: false, slowStreak: 0 } : {}),
       notifiers: { set: notifierIds.map(n => ({ id: n })) },
       // Paused: no status. Resumed or retyped: start fresh (an open outage still resolves on the first success).
       ...(pausing ? { status: 'PAUSED', failStreak: 0 } : resuming ? { status: 'UNKNOWN', failStreak: 0 } : {}),

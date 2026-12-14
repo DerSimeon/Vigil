@@ -54,9 +54,16 @@ export const monitorSchema = z.object({
   downRule: z.enum(['ALL', 'ANY']).default('ALL'),
   group: z.string().trim().max(80).nullable().default(null).transform(g => g || null),
   position: z.number().int().min(-1000).max(1000).default(0),
+  /** One line under the name on the status page. */
+  description: z.string().trim().max(300).nullable().default(null).transform(d => d || null),
+  /** { de: { name, description, group } }: cleaned against the languages that exist (server/utils/monitors.ts). */
+  translations: z.record(z.string(), z.unknown()).nullable().default(null),
+  /** Response time that counts as slow; null = never slow. */
+  slowMs: z.number().int().min(1, 'At least 1 ms').max(60_000).nullable().default(null),
 }).refine(m => m.timeoutMs < m.intervalSec * 1000, { path: ['timeoutMs'], message: 'Timeout must be shorter than the interval' })
+  .refine(m => m.slowMs === null || m.slowMs < m.timeoutMs, { path: ['slowMs'], message: 'Slow limit must be below the timeout' })
 
-export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[], locations: [{ workerId: null as string | null, target: null as Record<string, unknown> | null }], downRule: 'ALL' as 'ALL' | 'ANY', group: null as string | null, position: 0 }
+export const monitorDefaults = { intervalSec: 60, timeoutMs: 10_000, failThreshold: 3, enabled: true, public: false, notifierIds: [] as string[], locations: [{ workerId: null as string | null, target: null as Record<string, unknown> | null }], downRule: 'ALL' as 'ALL' | 'ANY', group: null as string | null, position: 0, description: null as string | null, translations: null as Record<string, unknown> | null, slowMs: null as number | null }
 
 /** Starting values for the form when a type is picked. */
 export const configDefaults: { [T in MonitorType]: Record<string, unknown> } = {

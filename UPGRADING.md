@@ -84,6 +84,13 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.4.0 (new status page)
+
+Has a database migration (monitor descriptions, translations, slow limits, subscribers, daily player stats). It runs by itself on start; take the backup in step 1 as usual.
+
+- If you set `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` and `NUXT_PUBLIC_BRAND_COLOR_TEXT`, the page uses them in both light and dark. To get the new built-in light and dark palettes, keep only `NUXT_PUBLIC_BRAND_COLOR_PRIMARY`.
+- Player charts beyond 30 days fill in from the day you upgrade.
+
 ### 0.3.0 (monitors over MCP)
 
 No database migration. Nothing to do: pull the new image and restart. Connected AI clients see the new tools on their next request.

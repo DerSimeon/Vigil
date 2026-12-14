@@ -19,6 +19,7 @@ Runs as one Docker container next to Postgres. Built with Nuxt 4, Nuxt UI, Prism
 - [First steps](#first-steps)
 - [Monitor types](#monitor-types)
 - [Alerts](#alerts)
+- [Languages](#languages)
 - [Workers: checking private networks](#workers-checking-private-networks)
 - [Connecting an AI (MCP)](#connecting-an-ai-mcp)
 - [Backups](#backups)
@@ -94,8 +95,8 @@ Optional. Without these, Vigil looks as it does out of the box. Changes apply on
 | Variable | Example | What it does |
 |---|---|---|
 | `NUXT_PUBLIC_BRAND_NAME` | `Acme` | Name in the headers and tab titles ("Acme Status"). |
-| `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, active navigation. |
-| `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background. With a text colour too, borders and panels are mixed from both. |
+| `NUXT_PUBLIC_BRAND_COLOR_PRIMARY` | `#D6B25E` | Buttons, links, charts. Set alone, it is darkened in light mode so it stays readable on white. |
+| `NUXT_PUBLIC_BRAND_COLOR_BACKGROUND` | `#1B3A5C` | Page background, in both modes. With a text colour too, borders and panels are mixed from both. Leave it out to keep the built-in light and dark palettes. |
 | `NUXT_PUBLIC_BRAND_COLOR_TEXT` | `#F5F2EA` | Text colour. |
 | `NUXT_PUBLIC_BRAND_COLOR_MODE` | `dark` | `light`, `dark` or `system` (default: the visitor's setting). Brand colours apply in both modes. |
 | `NUXT_PUBLIC_BRAND_LINKS` | `Website\|https://example.com,Discord\|https://discord.gg/…` | Links in the status page header: `Label\|https://…`, comma-separated, up to 6. |
@@ -166,6 +167,22 @@ Each monitor alerts the notifiers you pick for it, once when it goes down and on
 Pausing or deleting a monitor that's down sends a "monitoring paused" message and resolves its Grafana IRM alert, so no alert is left open.
 
 Incidents and maintenance can also be announced in Discord: the **Also post to Discord** switch sends them to the Discord notifiers of the affected monitors.
+
+**Slow:** set **Slow above** (milliseconds) on a monitor. After 3 slow checks in a row it is marked slow on the status page and its notifiers get a "slow" alert; one normal check ends it.
+
+### Subscribers
+
+Anyone can get updates in their own Discord: **Get updates** on the status page takes a Discord webhook URL and sends a welcome message to check it. Subscribers get outages of public monitors, incidents and maintenance, in the language they had open. Only Discord webhook URLs are accepted, at most 10 tries per IP an hour; a webhook Discord deletes is dropped automatically, and **Unsubscribe** in the same dialog removes one.
+
+### Status badge
+
+`/badge.svg` is a live badge for READMEs and websites; `/badge.svg?monitor=<id>` shows one public monitor, `&lang=de` its language. **Embed badge** at the bottom of the status page gives the code.
+
+## Languages
+
+The status page, badge and subscriber messages come in English and German, picked from the visitor's browser or the language menu. Each monitor can have a translated name, group and description under **Translations** in its settings; anything left empty shows the English text.
+
+To add a language, add `i18n/<code>.json` (for example `fr.json`) with `"_name": "Français"` and any keys from `i18n/en.json`. Missing keys fall back to English, and the admin form shows translation fields for it automatically. The admin area stays English.
 
 ## Workers: checking private networks
 

@@ -1,2 +1,57 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+/* Fonts are bundled (no third-party font requests). Headings: Space Grotesk; everything else: Inter. */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+}
+
+/*
+ * Harbour palette, light ("by day") and dark ("by night"); the visitor's device picks one unless the brand fixes it.
+ * Brand colours (NUXT_PUBLIC_BRAND_*) override these, see shared/branding.ts.
+ * --chart-1: the series colour, checked for contrast and saturation against each surface.
+ */
+:root {
+  --ui-primary: #0b7468;
+  --ui-bg: #f2f6f9;
+  --ui-bg-muted: #e9eff4;
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: #dce8f1;
+  --ui-bg-inverted: #0e2233;
+  --ui-border: #d5e1ea;
+  --ui-border-muted: #e3ebf1;
+  --ui-border-accented: #b9cbd9;
+  --ui-text: #0e2233;
+  --ui-text-highlighted: #0e2233;
+  --ui-text-toned: #2b4256;
+  --ui-text-muted: #4c6275;
+  --ui-text-dimmed: #5e7487;
+  --ui-text-inverted: #ffffff;
+  --chart-1: #008c78;
+  --hero-from: #dbeaf4;
+}
+
+.dark {
+  --ui-primary: #7fe0d4;
+  --ui-bg: #0b1a2a;
+  --ui-bg-muted: #0e2133;
+  --ui-bg-elevated: #10263b;
+  --ui-bg-accented: #1e4466;
+  --ui-bg-inverted: #e6eef4;
+  --ui-border: #1e3e5c;
+  --ui-border-muted: #173450;
+  --ui-border-accented: #2b5b8a;
+  --ui-text: #e6eef4;
+  --ui-text-highlighted: #ffffff;
+  --ui-text-toned: #c9d6e0;
+  --ui-text-muted: #a9bccb;
+  --ui-text-dimmed: #7d93a6;
+  --ui-text-inverted: #06212a;
+  --chart-1: #14aa95;
+  --hero-from: #11304a;
+}
+
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
