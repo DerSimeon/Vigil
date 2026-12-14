@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { configSchemas, monitorDefaults, monitorSchema } from '../shared/monitor-config'
+import { configSchemas, mergeMonitorPatch, monitorDefaults, monitorSchema } from '../shared/monitor-config'
 
 const base = { ...monitorDefaults, name: 'Prod', type: 'MINECRAFT' as const }
 
@@ -45,4 +45,20 @@ test('empty locations rejected', () => {
 
 test('downRule defaults to ALL', () => {
   expect(monitorSchema.parse(base).downRule).toBe('ALL')
+})
+
+test('mergeMonitorPatch: same type merges config, keeps the rest', () => {
+  const current = { ...base, config: { host: 'a', port: 25565, showPlayers: false }, locations: [{ workerId: 'w', target: { host: 'x' } }] }
+  const m = mergeMonitorPatch(current, { name: 'Prod 2', config: { port: 25577 }, public: undefined })
+  expect(m.name).toBe('Prod 2')
+  expect(m.public).toBe(current.public)
+  expect(m.config).toEqual({ host: 'a', port: 25577, showPlayers: false })
+  expect(m.locations).toEqual(current.locations)
+})
+
+test('mergeMonitorPatch: new type starts config over and drops overrides', () => {
+  const current = { ...base, config: { host: 'a', port: 25565 }, locations: [{ workerId: 'w', target: { host: 'x' } }] }
+  const m = mergeMonitorPatch(current, { type: 'TCP', config: { host: 'db', port: 5432 } })
+  expect(m.config).toEqual({ host: 'db', port: 5432 })
+  expect(m.locations).toEqual([{ workerId: 'w', target: null }])
 })

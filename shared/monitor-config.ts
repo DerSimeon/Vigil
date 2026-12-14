@@ -73,6 +73,23 @@ export const TYPE_LABELS: Record<MonitorType, string> = {
   HTTP: 'HTTP(S)', SSL: 'SSL certificate', POSTGRES: 'PostgreSQL', MINECRAFT: 'Minecraft (Java)', TCP: 'TCP port', UDP: 'UDP', PING: 'Ping',
 }
 
+type MonitorBody = typeof monitorDefaults & { name: string, type: MonitorType, config: Record<string, unknown> }
+
+/**
+ * A partial change on top of a monitor as it is now (config secrets blanked, so they stay stored).
+ * Same type: config fields merge. New type: config starts over, and old address overrides are dropped.
+ */
+export function mergeMonitorPatch(current: MonitorBody, patch: Partial<MonitorBody>): MonitorBody {
+  const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<MonitorBody>
+  const retyped = given.type !== undefined && given.type !== current.type
+  return {
+    ...current,
+    ...given,
+    config: retyped ? { ...given.config } : { ...current.config, ...given.config },
+    locations: given.locations ?? (retyped ? current.locations.map(l => ({ ...l, target: null })) : current.locations),
+  }
+}
+
 /** One-line description of what is checked. Never includes secrets. */
 export function targetOf(type: MonitorType, config: unknown) {
   const c = (config ?? {}) as Record<string, unknown>

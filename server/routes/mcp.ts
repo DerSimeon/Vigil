@@ -1,5 +1,6 @@
 import { createMcpHandler, isLegacyRequest, McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'
 import * as z from 'zod'
+import { configSchemas, mergeMonitorPatch, monitorDefaults, MONITOR_TYPES, type MonitorType } from '../../shared/monitor-config'
 
 /**
  * MCP server for AIs (Streamable HTTP, stateless, JSON responses). Bearer tokens from /oauth/authorize only.
@@ -60,12 +61,79 @@ async function resolveMonitors(refs: string[]) {
 
 const activeMaintenance = (now = new Date()) => ({ startsAt: { lte: now }, endsAt: { gt: now } })
 
+async function findMonitor(ref: string) {
+  const { id } = (await resolveMonitors([ref]))[0]!
+  return (await prisma.monitor.findUnique({ where: { id }, include: { notifiers: { select: { id: true, name: true } }, locations: locationsInclude } }))!
+}
+
+/** Workers and notifiers by name or id, as the AI names them. Worker null (or "Vigil") = Vigil checks it itself. */
+async function resolveRefs(locations: LocationArg[] | undefined, notifiers: string[] | undefined) {
+  const [workers, allNotifiers] = await Promise.all([
+    locations ? prisma.worker.findMany({ select: { id: true, name: true } }) : [],
+    notifiers ? prisma.notifier.findMany({ select: { id: true, name: true } }) : [],
+  ])
+  const pick = <T extends { id: string, name: string }>(all: T[], ref: string, kind: string, list: string) => {
+    const hit = all.find(x => x.id === ref || x.name.toLowerCase() === ref.toLowerCase())
+    if (!hit) throw new ToolError(`Unknown ${kind} "${ref}". Call ${list} for valid names.`)
+    return hit.id
+  }
+  return {
+    locations: locations?.map(l => ({
+      workerId: l.worker === null || l.worker.toLowerCase() === 'vigil' ? null : pick(workers, l.worker, 'worker', 'list_workers'),
+      target: l.target ?? null,
+    })),
+    notifierIds: notifiers?.map(n => pick(allNotifiers, n, 'notifier', 'list_notifiers')),
+  }
+}
+
+const configHelp = 'Settings for the type. Fields per type: '
+  + Object.entries(configSchemas).map(([t, s]) => `${t}: ${Object.keys(s.shape).join(', ')}`).join('; ')
+  + '. POSTGRES connectionString is a secret: on update, leave it out to keep the stored one. On update, given fields merge into the current config unless the type changes.'
+const locationArg = z.object({
+  worker: z.string().nullable().describe('Worker name or id (see list_workers); null or "Vigil" = checked by Vigil itself'),
+  target: z.record(z.string(), z.unknown()).nullable().optional().describe('Address override for this location: host/port (url for HTTP, host for PING, none for POSTGRES)'),
+})
+type LocationArg = z.infer<typeof locationArg>
+const monitorFields = {
+  name: z.string().describe('Shown on the status page when public: player-facing, no internal hostnames'),
+  type: z.enum(MONITOR_TYPES as [MonitorType, ...MonitorType[]]),
+  config: z.record(z.string(), z.unknown()).describe(configHelp),
+  intervalSec: z.number().int().optional().describe('Seconds between checks, 15-3600 (default 60)'),
+  timeoutMs: z.number().int().optional().describe('Per check, below the interval (default 10000)'),
+  failThreshold: z.number().int().optional().describe('Failed checks in a row before DOWN (default 3)'),
+  enabled: z.boolean().optional().describe('false = paused, no checks (default true)'),
+  public: z.boolean().optional().describe('Shown on the public status page (default false)'),
+  group: z.string().nullable().optional().describe('Group heading on the status page; null = none'),
+  position: z.number().int().optional().describe('Order within the group, lower first'),
+  downRule: z.enum(['ALL', 'ANY']).optional().describe('With several locations: ALL = down only when all say so (default), ANY = one is enough'),
+  locations: z.array(locationArg).min(1).optional().describe('Where it is checked from (default: Vigil itself). Replaces the current list on update'),
+  notifiers: z.array(z.string()).optional().describe('Alert channels by name or id (see list_notifiers). Replaces the current list on update'),
+}
+type MonitorArgs = { [K in keyof typeof monitorFields]?: z.infer<(typeof monitorFields)[K]> }
+
+/** Turns tool args into a partial monitor body: names resolved to ids. */
+async function monitorPatch({ locations, notifiers, ...rest }: MonitorArgs) {
+  const refs = await resolveRefs(locations, notifiers)
+  return { ...rest, locations: refs.locations, notifierIds: refs.notifierIds }
+}
+
+/** What create/update/get report back: no secrets. */
+async function monitorView(id: string) {
+  const m = (await prisma.monitor.findUnique({ where: { id }, include: { notifiers: { select: { name: true } }, locations: locationsInclude } }))!
+  return {
+    id: m.id, name: m.name, type: m.type, status: m.status, enabled: m.enabled, public: m.public, group: m.group, position: m.position,
+    intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, failThreshold: m.failThreshold, downRule: m.downRule,
+    config: redactConfig(m.type, m.config), notifiers: m.notifiers.map(n => n.name),
+    locations: locationsView(m.locations, m.intervalSec, Date.now()).map(({ id: _, workerId: __, ...l }) => l),
+  }
+}
+
 function mcpServer(caller: Caller) {
   const author = `${caller.user.name} via ${caller.client}`
   const server = new McpServer({ name: 'vigil', version: '1.0.0' }, {
-    instructions: 'Vigil monitors HTTP, SSL, Postgres, Minecraft, TCP, UDP and ping targets. Read tools show monitors, downtime, incidents and maintenance. '
+    instructions: 'Vigil monitors HTTP, SSL, Postgres, Minecraft, TCP, UDP and ping targets. Read tools show monitors, workers, downtime, incidents and maintenance. '
       + (caller.role === 'EDITOR'
-        ? 'Write tools publish to the public status page that players see: write titles and messages for them, plainly, without internal hostnames or secrets. Set announce only when players should be told in Discord.'
+        ? 'Write tools publish to the public status page that players see: write titles, messages and public monitor names for them, plainly, without internal hostnames or secrets. Set announce only when players should be told in Discord. Monitor tools add, change and delete what is checked.'
         : 'This sign-in is read only.'),
   })
 
@@ -81,6 +149,28 @@ function mcpServer(caller: Caller) {
     const inMaint = new Set(maint.flatMap(m => m.monitors.map(x => x.id)))
     return json({ monitors: monitors.map(m => ({ ...m, inMaintenance: inMaint.has(m.id) })) })
   }))
+
+  server.registerTool('get_monitor', {
+    title: 'Get monitor',
+    description: 'One monitor in full: settings (secrets blanked), where it is checked from with each location\'s last result, alert channels.',
+    inputSchema: { monitor: z.string().describe('Name or id (see list_monitors)') },
+    annotations: readOnly,
+  }, tool(async ({ monitor }: { monitor: string }) => json(await monitorView((await findMonitor(monitor)).id))))
+
+  server.registerTool('list_workers', {
+    title: 'List workers',
+    description: 'Workers: checkers running inside other networks. A monitor checked from a worker uses addresses of that worker\'s network.',
+    annotations: readOnly,
+  }, tool(async () => {
+    const workers = await prisma.worker.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, lastSeenAt: true, lastPollAt: true, _count: { select: { locations: true } } } })
+    return json({ workers: workers.map(({ _count, ...w }) => ({ ...w, monitors: _count.locations })) })
+  }))
+
+  server.registerTool('list_notifiers', {
+    title: 'List notifiers',
+    description: 'Alert channels (Discord, Grafana IRM) that monitors can alert to.',
+    annotations: readOnly,
+  }, tool(async () => json({ notifiers: await prisma.notifier.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, type: true } }) })))
 
   server.registerTool('get_downtime', {
     title: 'Get downtime',
@@ -142,6 +232,46 @@ function mcpServer(caller: Caller) {
   })))
 
   if (caller.role !== 'EDITOR') return server
+
+  server.registerTool('create_monitor', {
+    title: 'Create monitor',
+    description: 'Adds a monitor. Fields left out take their defaults. Public monitors appear on the status page players see.',
+    inputSchema: monitorFields,
+    annotations: publishing,
+  }, tool(async (a: MonitorArgs) => {
+    const patch = await monitorPatch(a)
+    const body = mergeMonitorPatch({ ...monitorDefaults, name: '', type: a.type!, config: {} }, patch)
+    const m = await createMonitor(await checkMonitorInput(body))
+    return json(await monitorView(m.id))
+  }))
+
+  server.registerTool('update_monitor', {
+    title: 'Update monitor',
+    description: 'Changes a monitor. Fields left out keep their current value; config fields merge into the current config (a new type starts it over). enabled false pauses it.',
+    inputSchema: { monitor: z.string().describe('Name or id (see list_monitors)'), ...Object.fromEntries(Object.entries(monitorFields).map(([k, v]) => [k, v.optional()])) },
+    annotations: publishing,
+  }, tool(async ({ monitor, ...a }: MonitorArgs & { monitor: string }) => {
+    const m = await findMonitor(monitor)
+    const current = {
+      name: m.name, type: m.type as MonitorType, config: redactConfig(m.type, m.config) as Record<string, unknown>,
+      intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, failThreshold: m.failThreshold, enabled: m.enabled, public: m.public,
+      group: m.group, position: m.position, downRule: m.downRule, notifierIds: m.notifiers.map(n => n.id),
+      locations: m.locations.map(l => ({ workerId: l.workerId, target: l.target as Record<string, unknown> | null })),
+    }
+    await updateMonitor(m, await checkMonitorInput(mergeMonitorPatch(current, await monitorPatch(a)), m))
+    return json(await monitorView(m.id))
+  }))
+
+  server.registerTool('delete_monitor', {
+    title: 'Delete monitor',
+    description: 'Deletes a monitor with its whole history (checks, outages, uptime). Cannot be undone; to stop checking but keep history, update it with enabled false.',
+    inputSchema: { monitor: z.string().describe('Name or id (see list_monitors)') },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+  }, tool(async ({ monitor }: { monitor: string }) => {
+    const m = await findMonitor(monitor)
+    await deleteMonitor(m)
+    return json({ deleted: { id: m.id, name: m.name } })
+  }))
 
   server.registerTool('create_incident', {
     title: 'Create incident',

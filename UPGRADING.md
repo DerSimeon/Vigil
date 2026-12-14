@@ -84,6 +84,10 @@ Keep the dump until you've confirmed everything works: removing the volume delet
 
 Steps that a specific version needs beyond the normal upgrade are listed here, newest first.
 
+### 0.3.0 (monitors over MCP)
+
+No database migration. Nothing to do: pull the new image and restart. Connected AI clients see the new tools on their next request.
+
 ### 0.2.2 (MCP sign-in fix)
 
 No database migration. Nothing to do: pull the new image and restart.

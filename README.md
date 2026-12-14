@@ -1,13 +1,13 @@
 # Vigil
 
-Self-hosted uptime monitoring for game servers and web services, with Discord and Grafana IRM alerts, a public status page, and an MCP server so AIs can post incidents and schedule maintenance.
+Self-hosted uptime monitoring for game servers and web services, with Discord and Grafana IRM alerts, a public status page, and an MCP server so AIs can manage monitors, post incidents and schedule maintenance.
 
 - **Checks:** HTTP(S), SSL certificate expiry, Postgres, Minecraft Java, TCP, UDP and ping, every 15–60 seconds.
 - **Alerts:** Discord webhooks and Grafana IRM. One alert per outage, resolved automatically when the monitor recovers.
 - **Public status page** at `/`: current status, 90 days of uptime, incidents and maintenance. No login needed.
 - **Admin** at `/admin`: Discord login, with editors who can change things and viewers who can only look.
 - **Incidents and maintenance:** post incident updates for your players; during maintenance, alerts are muted and checks don't count against uptime.
-- **MCP server** at `/mcp`: AI clients sign in through the browser (OAuth) and can read status, post incidents and schedule maintenance.
+- **MCP server** at `/mcp`: AI clients sign in through the browser (OAuth) and can read status, set up monitors, post incidents and schedule maintenance.
 
 Runs as one Docker container next to Postgres. Built with Nuxt 4, Nuxt UI, Prisma and Bun.
 
@@ -228,8 +228,8 @@ claude mcp add --transport http vigil https://status.example.com/mcp
 Then run `/mcp`, pick **vigil** and choose **Authenticate**. A browser window opens: log in with Discord and approve. You choose how long the access lasts (1 to 90 days).
 
 The AI gets the same role as the person who approved it:
-- **Everyone:** list monitors, downtime, incidents and maintenance.
-- **Editors also:** create and update incidents, and schedule, change and end maintenance, optionally announcing in Discord.
+- **Everyone:** list monitors (and each one's full settings, secrets blanked), workers, alert channels, downtime, incidents and maintenance.
+- **Editors also:** create, change and delete monitors; create and update incidents; and schedule, change and end maintenance, optionally announcing in Discord.
 
 **Admin → AI access** lists every connected AI, when it was last used, and a **Revoke** button that cuts it off on its next request. The same command is shown there with the right URL, ready to copy.
 
