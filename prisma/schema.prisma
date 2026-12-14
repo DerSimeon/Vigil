@@ -153,6 +153,8 @@ model CheckResult {
   /// null for results from before locations existed.
   locationId String?
   location   MonitorLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  /// Counts as up for uptime (the down rule applied: with ALL a failure another location doesn't share is up). ok = this location's raw result.
+  up         Boolean
   at         DateTime         @default(now())
   ok         Boolean
   latencyMs  Int?

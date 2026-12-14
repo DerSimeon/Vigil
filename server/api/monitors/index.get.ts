@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   monthAgo.setUTCHours(0, 0, 0, 0)
   const [monitors, day, month, maintenance] = await Promise.all([
     prisma.monitor.findMany({ orderBy: { name: 'asc' }, include: { locations: locationsInclude } }),
-    prisma.checkResult.groupBy({ by: ['monitorId', 'ok'], where: { at: { gte: new Date(now - 86_400_000) } }, _count: { _all: true } }),
+    prisma.checkResult.groupBy({ by: ['monitorId', 'up'], where: { at: { gte: new Date(now - 86_400_000) } }, _count: { _all: true } }),
     prisma.dailyStat.groupBy({ by: ['monitorId'], where: { day: { gte: monthAgo } }, _sum: { up: true, total: true } }),
     prisma.maintenance.findMany({ where: { startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, select: { monitors: { select: { id: true } } } }),
   ])
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const pct = (up: number, total: number) => (total ? (up / total) * 100 : null)
   return monitors.map((m) => {
     const d = day.filter(x => x.monitorId === m.id)
-    const up = d.find(x => x.ok)?._count._all ?? 0
+    const up = d.find(x => x.up)?._count._all ?? 0
     const total = d.reduce((n, x) => n + x._count._all, 0)
     const mo = month.find(x => x.monitorId === m.id)
     return {

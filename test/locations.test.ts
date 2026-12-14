@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { combine, locationConfig, locationTargetSchema, overallTransition, uptimeOk } from '../shared/locations'
+import { cleanTarget, combine, savedLocations, locationConfig, locationTargetSchema, overallTransition, uptimeOk } from '../shared/locations'
 
 const now = 1_000_000_000
 const fresh = (status: string) => ({ status, lastCheckedAt: new Date(now - 5_000) })
@@ -55,4 +55,23 @@ test('locationConfig merges the override over the monitor config', () => {
   expect(locationConfig('MINECRAFT', { host: 'play.havenbay.de', port: 25565, showPlayers: true }, { host: 'haven-proxy', port: 25577 }))
     .toEqual({ host: 'haven-proxy', port: 25577, showPlayers: true })
   expect(locationConfig('TCP', { host: 'a', port: 1 }, null)).toEqual({ host: 'a', port: 1 })
+})
+
+test('cleanTarget drops empty fields and rejects other types\' fields', () => {
+  expect(cleanTarget('TCP', { host: '', port: null })).toEqual({ target: null })
+  expect(cleanTarget('TCP', { url: 'http://x' })).toHaveProperty('error')
+})
+
+test('cleanTarget keeps an override entered for the new type on a type change', () => {
+  expect(cleanTarget('HTTP', { url: 'http://haven-web:8080' })).toEqual({ target: { url: 'http://haven-web:8080' } })
+})
+
+test('savedLocations clears a hidden override (lone Vigil location)', () => {
+  expect(savedLocations('TCP', [{ workerId: null, target: { host: 'x' } }])).toEqual([{ workerId: null, target: null }])
+})
+
+test('savedLocations keeps overrides while they are shown', () => {
+  const ls = [{ workerId: null, target: { host: 'a' } }, { workerId: 'w', target: { host: 'b' } }]
+  expect(savedLocations('TCP', ls)).toEqual(ls)
+  expect(savedLocations('POSTGRES', ls)).toEqual([{ workerId: null, target: null }, { workerId: 'w', target: null }])
 })

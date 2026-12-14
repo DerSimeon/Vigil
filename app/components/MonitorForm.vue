@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { overrideFields, overridesShown, savedLocations } from '../../shared/locations'
 import { configDefaults, monitorDefaults, MONITOR_TYPES, TYPE_LABELS, type MonitorType } from '../../shared/monitor-config'
 
 /** Create (no `monitor`) or edit. The server validates; its issues land under the matching fields. */
@@ -51,8 +52,8 @@ const selectedCheckers = computed({
   },
 })
 const vigilLocation = computed(() => state.locations.find(l => l.workerId === null))
-/** Override fields per type (Postgres has none: its connection string is one secret per monitor). */
-const overrideFields = computed(() => state.type === 'HTTP' ? ['url'] : state.type === 'PING' ? ['host'] : state.type === 'POSTGRES' ? [] : ['host', 'port'])
+const fields = computed(() => overrideFields(state.type))
+const showOverrides = computed(() => overridesShown(state.type, state.locations))
 const groupSuggestions = computed(() => [...new Set(monitorList.value.map(m => m.group).filter(Boolean))] as string[])
 
 // HTTP helpers: header lines and status ranges as text.
@@ -84,7 +85,7 @@ async function save() {
   error.value = ''
   form.value?.clear()
   try {
-    const { id } = await $fetch<{ id: string }>(editing ? `/api/monitors/${props.monitor!.id}` : '/api/monitors', { method: editing ? 'PUT' : 'POST', body: state })
+    const { id } = await $fetch<{ id: string }>(editing ? `/api/monitors/${props.monitor!.id}` : '/api/monitors', { method: editing ? 'PUT' : 'POST', body: { ...state, locations: savedLocations(state.type, state.locations) } })
     useToast().add({ title: editing ? 'Monitor saved' : 'Monitor created', color: 'success' })
     await navigateTo(`/admin/monitors/${id}`)
   } catch (e) {
@@ -100,7 +101,7 @@ async function test() {
   error.value = ''
   form.value?.clear()
   try {
-    testResult.value = await $fetch('/api/monitors/test', { method: 'POST', body: { type: state.type, config: state.config, timeoutMs: state.timeoutMs, monitorId: props.monitor?.id, target: vigilLocation.value?.target } })
+    testResult.value = await $fetch('/api/monitors/test', { method: 'POST', body: { type: state.type, config: state.config, timeoutMs: state.timeoutMs, monitorId: props.monitor?.id, target: showOverrides.value ? vigilLocation.value?.target : null } })
   } catch (e) {
     showIssues(e)
   } finally {
@@ -211,17 +212,17 @@ async function test() {
           <USelect v-model="state.downRule" :items="[{ label: 'All online locations report down (fewer false alarms)', value: 'ALL' }, { label: 'Any location reports down', value: 'ANY' }]" class="w-full" />
         </UFormField>
       </div>
-      <div v-if="overrideFields.length && (state.locations.length > 1 || state.locations[0]?.workerId)" class="space-y-2">
+      <div v-if="showOverrides" class="space-y-2">
         <p class="text-sm text-muted">Address per location (optional: empty uses the one above, e.g. the name inside a Docker network)</p>
         <div v-for="(l, i) in state.locations" :key="l.workerId ?? ''" class="grid items-start gap-2 sm:grid-cols-[10rem_1fr_8rem]">
           <span class="pt-1.5 text-sm font-medium">{{ checkerName(l.workerId ?? '') }}</span>
-          <UFormField v-if="overrideFields.includes('url')" :name="`locations.${i}.target`">
+          <UFormField v-if="fields.includes('url')" :name="`locations.${i}.target`">
             <UInput v-model="l.target.url" :placeholder="state.config.url" class="w-full font-mono" />
           </UFormField>
-          <UFormField v-if="overrideFields.includes('host')" :name="`locations.${i}.target`">
+          <UFormField v-if="fields.includes('host')" :name="`locations.${i}.target`">
             <UInput v-model="l.target.host" :placeholder="state.config.host" class="w-full font-mono" />
           </UFormField>
-          <UInputNumber v-if="overrideFields.includes('port')" v-model="l.target.port" :min="1" :max="65535" :placeholder="String(state.config.port ?? '')" :format-options="{ useGrouping: false }" class="w-full" />
+          <UInputNumber v-if="fields.includes('port')" v-model="l.target.port" :min="1" :max="65535" :placeholder="String(state.config.port ?? '')" :format-options="{ useGrouping: false }" class="w-full" />
         </div>
       </div>
       <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">

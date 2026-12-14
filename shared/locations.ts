@@ -59,3 +59,30 @@ export function locationConfig(type: MonitorType, config: Record<string, unknown
 export function isVoter(l: LocState, intervalSec: number, now: number) {
   return l.lastCheckedAt != null && !isStale(l.lastCheckedAt, intervalSec, now)
 }
+
+/**
+ * A location's override as stored: empty fields dropped, only the type's address fields allowed.
+ * Returns the error message (path: message) or the target (null when nothing is overridden).
+ */
+export function cleanTarget(type: MonitorType, target: Record<string, unknown> | null): { target: Record<string, unknown> | null } | { error: string } {
+  const raw = !target ? {} : Object.fromEntries(Object.entries(target).filter(([, v]) => v !== '' && v != null))
+  const t = locationTargetSchema(type).safeParse(raw)
+  if (!t.success) return { error: `${t.error.issues[0]?.path.join('.') || 'override'}: ${t.error.issues[0]?.message}` }
+  return { target: Object.keys(t.data).length ? t.data as Record<string, unknown> : null }
+}
+
+/** Address fields a location may override, per type (Postgres: none, its connection string is one secret). */
+export function overrideFields(type: MonitorType): ('url' | 'host' | 'port')[] {
+  return type === 'HTTP' ? ['url'] : type === 'PING' ? ['host'] : type === 'POSTGRES' ? [] : ['host', 'port']
+}
+
+/** The form shows overrides only with a worker or several locations; hidden ones aren't saved (a lone Vigil uses the monitor's address). */
+export function overridesShown(type: MonitorType, locations: { workerId: string | null }[]) {
+  return overrideFields(type).length > 0 && (locations.length > 1 || locations[0]?.workerId != null)
+}
+
+/** Locations as the form saves them: targets of hidden overrides cleared. */
+export function savedLocations<L extends { workerId: string | null, target: Record<string, unknown> | null }>(type: MonitorType, locations: L[]) {
+  const shown = overridesShown(type, locations)
+  return locations.map(l => ({ workerId: l.workerId, target: shown ? l.target : null }))
+}

@@ -31,14 +31,14 @@ export async function recordResult(loc: LocationWithMonitor, r: CheckResult, at:
     },
   })
   if (!count) return
-  await prisma.checkResult.create({ data: { monitorId: m.id, locationId: loc.id, at, ok: r.ok, latencyMs: r.latencyMs, message: r.message, meta: r.meta as object | undefined } })
-
   const fresh = await prisma.monitor.findUnique({ where: { id: m.id }, include: { locations: { include: { worker: { select: { name: true } } } } } })
   if (!fresh) return
   const now = at.getTime()
   const voters = fresh.locations.filter(l => isVoter(l, fresh.intervalSec, now))
+  const up = uptimeOk(fresh.downRule, r.ok, voters.some(l => l.id !== loc.id && l.status === 'UP'))
+  await prisma.checkResult.create({ data: { monitorId: m.id, locationId: loc.id, at, ok: r.ok, up, latencyMs: r.latencyMs, message: r.message, meta: r.meta as object | undefined } })
   // Maintenance doesn't count against uptime.
-  if (!inMaintenance) await addToDailyStat(m.id, at, uptimeOk(fresh.downRule, r.ok, voters.some(l => l.id !== loc.id && l.status === 'UP')), r.latencyMs)
+  if (!inMaintenance) await addToDailyStat(m.id, at, up, r.latencyMs)
 
   const o = overallTransition(fresh.status, combine(fresh.downRule, fresh.locations, fresh.intervalSec, now))
   const agrees = (o.status === 'UP') === r.ok
