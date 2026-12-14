@@ -3,7 +3,7 @@ import { translated } from '../../shared/i18n'
 
 /**
  * Public status badge: /badge.svg (whole page) or /badge.svg?monitor=<id> (one public monitor), in ?lang or the
- * visitor's language. Shields-style, flat; cached a minute.
+ * visitor's language. Shields-style, flat; a CDN may hold it a minute, browsers always revalidate.
  */
 const COLORS = { success: '#2E9E63', warning: '#C98A12', error: '#D2403A', info: '#3B7DD8', neutral: '#6B7785' } as const
 
@@ -54,6 +54,9 @@ export default defineEventHandler(async (event) => {
     + `<g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">`
     + `<text x="${lw / 2}" y="14">${esc(label)}</text><text x="${lw + mw / 2}" y="14">${esc(message)}</text></g></svg>`
 
-  setResponseHeaders(event, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=60', 'vary': 'accept-language' })
+  // Browsers and image proxies (GitHub camo) revalidate on every view: a CDN treats .svg as a static file and
+  // stretches a plain max-age to hours (Cloudflare: 4 h), which kept old states on screen. no-cache is never
+  // stretched. CDN-Cache-Control lets the CDN itself still hold it for a minute.
+  setResponseHeaders(event, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-cache', 'cdn-cache-control': 'max-age=60', 'vary': 'accept-language' })
   return svg
 })
