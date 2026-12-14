@@ -68,6 +68,7 @@ function lasted(from: string | Date, to: string | Date | null) {
             <h1 class="text-xl font-semibold">{{ m.name }}</h1>
             <UBadge :color="STATUS_META[m.status].color" variant="subtle">{{ STATUS_META[m.status].label }}</UBadge>
             <UBadge v-if="m.public" color="neutral" variant="outline" icon="i-lucide-globe">Public</UBadge>
+            <UBadge v-if="m.slow" color="warning" variant="subtle" icon="i-lucide-gauge">Slow (over {{ m.slowMs }} ms)</UBadge>
           </div>
           <p class="text-sm text-muted">{{ TYPE_LABELS[m.type as MonitorType] }} · <span class="font-mono">{{ m.target }}</span> · every {{ m.intervalSec }} s</p>
         </div>

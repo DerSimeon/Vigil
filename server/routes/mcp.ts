@@ -108,6 +108,10 @@ const monitorFields = {
   downRule: z.enum(['ALL', 'ANY']).optional().describe('With several locations: ALL = down only when all say so (default), ANY = one is enough'),
   locations: z.array(locationArg).min(1).optional().describe('Where it is checked from (default: Vigil itself). Replaces the current list on update'),
   notifiers: z.array(z.string()).optional().describe('Alert channels by name or id (see list_notifiers). Replaces the current list on update'),
+  description: z.string().nullable().optional().describe('One player-facing line under the name on the status page, in English (the base language); null removes it'),
+  translations: z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional(), group: z.string().optional() })).nullable().optional()
+    .describe('Text per language code (see the languages in get_monitor), e.g. { "de": { "name": "Netzwerk", "description": "…", "group": "Server" } }. Missing fields fall back to the base (English) text. Replaces all translations on update; null removes them'),
+  slowMs: z.number().int().nullable().optional().describe('Response time in ms above which the monitor counts as slow (after failThreshold checks in a row): alerts and "slow" on the status page. Below timeoutMs; null = off'),
 }
 type MonitorArgs = { [K in keyof typeof monitorFields]?: z.infer<(typeof monitorFields)[K]> }
 
@@ -123,6 +127,8 @@ async function monitorView(id: string) {
   return {
     id: m.id, name: m.name, type: m.type, status: m.status, enabled: m.enabled, public: m.public, group: m.group, position: m.position,
     intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, failThreshold: m.failThreshold, downRule: m.downRule,
+    description: m.description, translations: m.translations, slowMs: m.slowMs, slow: m.slow,
+    languages: (await languages()).map(l => l.code),
     config: redactConfig(m.type, m.config), notifiers: m.notifiers.map(n => n.name),
     locations: locationsView(m.locations, m.intervalSec, Date.now()).map(({ id: _, workerId: __, ...l }) => l),
   }
@@ -256,6 +262,7 @@ function mcpServer(caller: Caller) {
       name: m.name, type: m.type as MonitorType, config: redactConfig(m.type, m.config) as Record<string, unknown>,
       intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, failThreshold: m.failThreshold, enabled: m.enabled, public: m.public,
       group: m.group, position: m.position, downRule: m.downRule, notifierIds: m.notifiers.map(n => n.id),
+      description: m.description, translations: m.translations as Record<string, unknown> | null, slowMs: m.slowMs,
       locations: m.locations.map(l => ({ workerId: l.workerId, target: l.target as Record<string, unknown> | null })),
     }
     await updateMonitor(m, await checkMonitorInput(mergeMonitorPatch(current, await monitorPatch(a)), m))

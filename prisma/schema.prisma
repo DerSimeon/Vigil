@@ -84,6 +84,15 @@ model Monitor {
   /// Order on the status page and dashboard, lower first.
   position      Int         @default(0)
   downRule      DownRule    @default(ALL)
+  /// One line under the name on the status page.
+  description   String?
+  /// Optional text per language: { "de": { "name": "…", "description": "…", "group": "…" } }. Missing = the fields above.
+  translations  Json?
+  /// Response time above this many ms, failThreshold checks in a row, counts as slow. null = never slow.
+  slowMs        Int?
+  /// Slow right now (a SlowPeriod is open), and the run of slow checks counted towards it.
+  slow          Boolean     @default(false)
+  slowStreak    Int         @default(0)
 
   status        MonitorStatus @default(UNKNOWN)
   failStreak    Int           @default(0)
@@ -100,6 +109,7 @@ model Monitor {
   results      CheckResult[]
   dailyStats   DailyStat[]
   outages      Outage[]
+  slowPeriods  SlowPeriod[]
   incidents    Incident[]
   maintenances Maintenance[]
   notifiers    Notifier[]
@@ -174,8 +184,41 @@ model DailyStat {
   up           Int
   total        Int
   avgLatencyMs Int?
+  /// Minecraft only: highest and average players online that day, over playersN successful checks.
+  playersMax   Int?
+  playersAvg   Int?
+  playersN     Int      @default(0)
 
   @@id([monitorId, day])
+}
+
+/// Response time over the monitor's slowMs (see Monitor.slow). Not downtime: uptime is unaffected.
+model SlowPeriod {
+  id         String    @id @default(cuid())
+  monitorId  String
+  monitor    Monitor   @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  startedAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  /// Slowest response seen during the period.
+  peakMs     Int
+  /// A "slow" alert went out (not in maintenance), so recovery sends "fast again".
+  alerted    Boolean   @default(false)
+
+  @@index([monitorId, startedAt(sort: Desc)])
+}
+
+/// A public Discord webhook that gets status updates (incidents, maintenance, public monitors down/up).
+model Subscriber {
+  id          String   @id @default(cuid())
+  /// SHA-256 of the webhook URL: finds it again on unsubscribe without decrypting every row.
+  urlHash     String   @unique
+  /// The webhook URL, encrypted.
+  url         String
+  /// Language of the messages (a file in i18n/).
+  lang        String   @default("en")
+  createdAt   DateTime @default(now())
+  /// Failed sends in a row; at 5 the subscriber is dropped.
+  failures    Int      @default(0)
 }
 
 /// Downtime detected by the scheduler (DOWN until UP again).

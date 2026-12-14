@@ -1,5 +1,5 @@
 interface AlertInput {
-  kind: 'down' | 'up' | 'paused'
+  kind: 'down' | 'up' | 'paused' | 'slow' | 'fast'
   monitor: { id: string, name: string }
   outage: { id: string, startedAt: Date, resolvedAt?: Date | null, cause: string | null }
   message?: string
@@ -16,16 +16,22 @@ function duration(from: Date, to: Date) {
  */
 export async function sendAlerts(a: AlertInput) {
   const notifiers = await prisma.notifier.findMany({ where: { enabled: true, monitors: { some: { id: a.monitor.id } } } })
-  const down = a.kind === 'down'
-  const title = down ? `${a.monitor.name} is down` : a.kind === 'paused' ? `${a.monitor.name}: monitoring paused` : `${a.monitor.name} is back up`
+  // "Alerting" kinds open an IRM alert group; the others resolve it.
+  const down = a.kind === 'down' || a.kind === 'slow'
   const lasted = duration(a.outage.startedAt, a.outage.resolvedAt ?? new Date())
-  const detail = down ? (a.outage.cause ?? 'Check failed') : a.kind === 'paused' ? `Paused while down (${lasted}); this alert is closed.` : `Down for ${lasted}`
+  const { title, detail } = {
+    down: { title: `${a.monitor.name} is down`, detail: a.outage.cause ?? 'Check failed' },
+    up: { title: `${a.monitor.name} is back up`, detail: `Down for ${lasted}` },
+    paused: { title: `${a.monitor.name}: monitoring paused`, detail: `Paused while down (${lasted}); this alert is closed.` },
+    slow: { title: `${a.monitor.name} is slow`, detail: a.outage.cause ?? 'Response time over the limit' },
+    fast: { title: `${a.monitor.name} is fast again`, detail: `Slow for ${lasted}. ${a.outage.cause ?? ''}`.trim() },
+  }[a.kind]
 
   const results = await Promise.allSettled(notifiers.map(async (n) => {
     const url = unseal((n.config as { webhookUrl: string }).webhookUrl)
     if (n.type === 'DISCORD') {
       return postDiscord(url, {
-        title, description: detail, color: down ? COLORS.CRITICAL : a.kind === 'paused' ? 0x6b7280 : COLORS.RESOLVED, url: `${publicUrl()}/admin`,
+        title, description: detail, color: a.kind === 'down' ? COLORS.CRITICAL : a.kind === 'slow' ? COLORS.MINOR : a.kind === 'paused' ? 0x6b7280 : COLORS.RESOLVED, url: `${publicUrl()}/admin`,
         timestamp: new Date().toISOString(), fields: a.message && !down ? [{ name: 'Now', value: a.message }] : undefined,
       })
     }

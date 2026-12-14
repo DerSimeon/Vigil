@@ -14,6 +14,10 @@ interface MonitorRow<D, S extends string> {
   lastMeta: unknown
   dailyStats: D
   inMaintenance: boolean
+  description?: string | null
+  translations?: unknown
+  slow?: boolean
+  lastLatencyMs?: number | null
 }
 
 /**
@@ -27,7 +31,14 @@ export function publicMonitor<D, S extends string>(m: MonitorRow<D, S>, now: num
   const players = showPlayers && status === 'UP' && typeof meta.playersOnline === 'number' && typeof meta.playersMax === 'number'
     ? { online: meta.playersOnline, max: meta.playersMax }
     : undefined
-  return { id: m.id, name: m.name, status, group: m.group, position: m.position, dailyStats: m.dailyStats, inMaintenance: m.inMaintenance, players }
+  const live = status === 'UP'
+  const c = (m.lastMeta ?? {}) as { daysLeft?: unknown, expiresAt?: unknown }
+  const cert = m.type === 'SSL' && typeof c.daysLeft === 'number' && typeof c.expiresAt === 'string' ? { daysLeft: c.daysLeft, expiresAt: c.expiresAt } : undefined
+  return {
+    id: m.id, name: m.name, description: m.description ?? null, translations: (m.translations ?? null) as Record<string, Record<string, string>> | null,
+    status, slow: live && !!m.slow, group: m.group, position: m.position, dailyStats: m.dailyStats, inMaintenance: m.inMaintenance,
+    players, latencyMs: live ? (m.lastLatencyMs ?? null) : null, cert,
+  }
 }
 
 /** Sections for the status page and dashboard: groups by their lowest position (then name), ungrouped last. */
@@ -44,13 +55,25 @@ export function groupMonitors<T extends { name: string, group: string | null, po
 
 type Color = 'error' | 'warning' | 'info' | 'success' | 'neutral'
 
-/** The banner. Precedence: down > degraded / not reporting > maintenance > operational. */
-export function overallStatus(monitors: { status: string, inMaintenance: boolean }[], openImpacts: string[], maintenanceActive: boolean): { color: Color, text: string } {
+/**
+ * The banner, as a message key (overall.*) for the page's language.
+ * Precedence: down > degraded (incident, pending, slow) / not reporting > maintenance > operational.
+ */
+export function overallStatus(monitors: { status: string, inMaintenance: boolean, slow?: boolean }[], openImpacts: string[], maintenanceActive: boolean): { color: Color, key: string } {
   const live = monitors.filter(m => !m.inMaintenance)
-  if (openImpacts.includes('CRITICAL') || live.some(m => m.status === 'DOWN')) return { color: 'error', text: 'Some systems are down' }
-  if (openImpacts.length || live.some(m => m.status === 'PENDING')) return { color: 'warning', text: 'Some systems are degraded' }
-  if (live.some(m => m.status === 'UNKNOWN')) return { color: 'warning', text: 'Some systems are not reporting' }
-  if (maintenanceActive) return { color: 'info', text: 'Maintenance in progress' }
-  if (!monitors.length) return { color: 'neutral', text: 'No public monitors yet' }
-  return { color: 'success', text: 'All systems operational' }
+  if (openImpacts.includes('CRITICAL') || live.some(m => m.status === 'DOWN')) return { color: 'error', key: 'overall.down' }
+  if (openImpacts.length || live.some(m => m.status === 'PENDING' || m.slow)) return { color: 'warning', key: 'overall.degraded' }
+  if (live.some(m => m.status === 'UNKNOWN')) return { color: 'warning', key: 'overall.unknown' }
+  if (maintenanceActive) return { color: 'info', key: 'overall.maintenance' }
+  if (!monitors.length) return { color: 'neutral', key: 'overall.empty' }
+  return { color: 'success', key: 'overall.ok' }
 }
+
+/** Chart ranges on the status page: how far back, and how wide one point is. 90 days come from the daily rollup. */
+export const RANGES = {
+  '24h': { ms: 86_400_000, bucketMin: 5 },
+  '7d': { ms: 7 * 86_400_000, bucketMin: 60 },
+  '30d': { ms: 30 * 86_400_000, bucketMin: 360 },
+  '90d': { ms: 90 * 86_400_000, bucketMin: 1440 },
+} as const
+export type Range = keyof typeof RANGES

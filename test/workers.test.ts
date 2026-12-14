@@ -35,3 +35,13 @@ test('assignedResults drops foreign and disabled ids', () => {
 test('workerResultsSchema rejects duplicate monitor ids', () => {
   expect(ok([one, { ...one, ok: false }])).toBe(false)
 })
+
+test('isDiscordWebhook: only Discord webhook URLs', async () => {
+  const { isDiscordWebhook } = await import('../server/utils/subscribers')
+  expect(isDiscordWebhook('https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_-0123456789')).toBe(true)
+  expect(isDiscordWebhook('https://ptb.discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz')).toBe(true)
+  expect(isDiscordWebhook('https://discord.com.evil.io/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz')).toBe(false)
+  expect(isDiscordWebhook('http://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz')).toBe(false)
+  expect(isDiscordWebhook('https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz?wait=true')).toBe(false)
+  expect(isDiscordWebhook('http://169.254.169.254/latest')).toBe(false)
+})

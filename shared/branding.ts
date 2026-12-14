@@ -78,6 +78,14 @@ export function brandCss(c: Brand['colors']) {
       '--ui-text-toned': mix(T, 88, B), '--ui-text-muted': mix(T, 74, B), '--ui-text-dimmed': mix(T, 60, B), '--ui-text-inverted': B,
     })
   }
-  const body = Object.entries(v).map(([k, x]) => `${k}:${x}`).join(';')
-  return body ? `html:root,html.dark{${body}}` : ''
+  if (c.primary) v['--chart-1'] = c.primary
+  const body = (o: Record<string, string>) => Object.entries(o).map(([k, x]) => `${k}:${x}`).join(';')
+  // Primary alone keeps both palettes: in light mode it is darkened, so links and buttons stay readable on white.
+  if (c.primary && !c.background) {
+    const { '--ui-primary': p, '--chart-1': _, ...rest } = v
+    const dark = `color-mix(in oklab,${p} 62%,#000)`
+    const both = body(rest)
+    return `html:root{--ui-primary:${dark};--chart-1:${dark}}html.dark{--ui-primary:${p};--chart-1:${p}}${both ? `html:root,html.dark{${both}}` : ''}`
+  }
+  return Object.keys(v).length ? `html:root,html.dark{${body(v)}}` : ''
 }

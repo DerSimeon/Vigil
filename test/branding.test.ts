@@ -47,3 +47,10 @@ test('brandCss: both modes, status colours untouched, shades only with backgroun
   for (const s of ['--ui-success', '--ui-warning', '--ui-error', '--ui-info']) expect(css).not.toContain(s)
   expect(brandCss({ background: '#1B3A5C' })).not.toContain('color-mix')
 })
+
+test('brandCss: primary alone keeps light and dark, darker in light', () => {
+  const css = brandCss({ primary: '#D6B25E' })
+  expect(css).toContain('html:root{--ui-primary:color-mix(in oklab,#D6B25E 62%,#000)')
+  expect(css).toContain('html.dark{--ui-primary:#D6B25E;--chart-1:#D6B25E}')
+  expect(css).not.toContain('--ui-bg')
+})

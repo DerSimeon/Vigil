@@ -4,6 +4,7 @@ interface Info { client: { name: string, host: string }, role: 'EDITOR' | 'VIEWE
 
 const route = useRoute()
 const { user } = useUserSession()
+const { t } = useI18n()
 const request = Object.fromEntries(Object.entries(route.query).map(([k, v]) => [k, String(Array.isArray(v) ? v[0] : v ?? '')]))
 const { data: info, error: loadError } = await useFetch<Info>('/api/oauth/authorize', { query: request })
 
@@ -18,7 +19,7 @@ async function decide(approve: boolean) {
     const r = await $fetch<{ redirect: string }>('/api/oauth/authorize', { method: 'POST', body: { request, approve, days: days.value } })
     await navigateTo(r.redirect, { external: true })
   } catch (e) {
-    error.value = (e as { statusMessage?: string }).statusMessage ?? 'Something went wrong. Try again.'
+    error.value = (e as { statusMessage?: string }).statusMessage ?? t('error.generic')
     busy.value = false
   }
 }
@@ -27,38 +28,40 @@ async function decide(approve: boolean) {
 <template>
   <main class="min-h-dvh grid place-items-center p-6">
     <div class="w-full max-w-md space-y-5">
-      <h1 class="text-xl font-semibold">Connect an AI to Vigil</h1>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="text-xl font-semibold">{{ t('consent.title') }}</h1>
+        <LangSwitch />
+      </div>
 
       <UAlert
         v-if="loadError || !info"
         color="error"
         variant="subtle"
-        title="This sign-in request is not valid."
+        :title="t('consent.invalid')"
         :description="loadError?.statusMessage"
       />
 
       <template v-else>
         <p class="text-toned">
-          <span class="font-semibold text-highlighted">{{ info.client.name }}</span>
-          wants to use Vigil as <span class="font-semibold text-highlighted">{{ user?.name }}</span>.
-          <span class="block text-sm text-muted">Returns to <span class="font-mono">{{ info.client.host }}</span></span>
+          {{ t('consent.wants', { client: info.client.name, user: user?.name ?? '' }) }}
+          <span class="block text-sm text-muted">{{ t('consent.returns') }} <span class="font-mono">{{ info.client.host }}</span></span>
         </p>
 
         <ul class="text-sm text-toned list-disc ps-5 space-y-1">
-          <li>See monitors, downtime, incidents and maintenance</li>
-          <li v-if="info.role === 'EDITOR'">Post incident updates and schedule maintenance, and announce them in Discord</li>
-          <li v-else class="text-muted">Read only: your account is a viewer</li>
+          <li>{{ t('consent.read') }}</li>
+          <li v-if="info.role === 'EDITOR'">{{ t('consent.write') }}</li>
+          <li v-else class="text-muted">{{ t('consent.viewer') }}</li>
         </ul>
 
-        <UFormField label="Access lasts">
-          <USelect v-model="days" :items="info.days.map(d => ({ label: d === 1 ? '1 day' : `${d} days`, value: d }))" class="w-40" />
+        <UFormField :label="t('consent.lasts')">
+          <USelect v-model="days" :items="info.days.map(d => ({ label: t(d === 1 ? 'consent.day' : 'consent.days', { n: d }), value: d }))" class="w-40" />
         </UFormField>
 
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
 
         <div class="flex gap-2">
-          <UButton label="Deny" color="neutral" variant="outline" class="flex-1 justify-center" :disabled="busy" @click="decide(false)" />
-          <UButton label="Allow" class="flex-1 justify-center" :loading="busy" @click="decide(true)" />
+          <UButton :label="t('consent.deny')" color="neutral" variant="outline" class="flex-1 justify-center" :disabled="busy" @click="decide(false)" />
+          <UButton :label="t('consent.allow')" class="flex-1 justify-center" :loading="busy" @click="decide(true)" />
         </div>
       </template>
     </div>

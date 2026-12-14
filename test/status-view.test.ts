@@ -47,18 +47,30 @@ test('groupMonitors: groups by lowest position, monitors by position then name, 
 const m = (status: string, inMaintenance = false) => ({ status, inMaintenance })
 
 test('overallStatus: stale only is warning', () => {
-  expect(overallStatus([m('UP'), m('UNKNOWN')], [], false)).toEqual({ color: 'warning', text: 'Some systems are not reporting' })
+  expect(overallStatus([m('UP'), m('UNKNOWN')], [], false)).toEqual({ color: 'warning', key: 'overall.unknown' })
 })
 
 test('overallStatus precedence', () => {
   expect(overallStatus([m('DOWN'), m('UNKNOWN')], [], false).color).toBe('error')
   expect(overallStatus([m('UP')], ['CRITICAL'], false).color).toBe('error')
-  expect(overallStatus([m('PENDING'), m('UNKNOWN')], [], false)).toEqual({ color: 'warning', text: 'Some systems are degraded' })
-  expect(overallStatus([m('UP'), m('UNKNOWN', true)], [], true)).toEqual({ color: 'info', text: 'Maintenance in progress' })
-  expect(overallStatus([], [], false)).toEqual({ color: 'neutral', text: 'No public monitors yet' })
-  expect(overallStatus([m('UP')], [], false)).toEqual({ color: 'success', text: 'All systems operational' })
+  expect(overallStatus([m('PENDING'), m('UNKNOWN')], [], false)).toEqual({ color: 'warning', key: 'overall.degraded' })
+  expect(overallStatus([m('UP'), m('UNKNOWN', true)], [], true)).toEqual({ color: 'info', key: 'overall.maintenance' })
+  expect(overallStatus([], [], false)).toEqual({ color: 'neutral', key: 'overall.empty' })
+  expect(overallStatus([m('UP')], [], false)).toEqual({ color: 'success', key: 'overall.ok' })
 })
 
 test('paused monitor stays PAUSED, not stale', () => {
   expect(publicMonitor({ ...mc, status: 'PAUSED', lastCheckedAt: new Date(now - 86_400_000) }, now).status).toBe('PAUSED')
+})
+
+test('overallStatus: a slow monitor is degraded', () => {
+  expect(overallStatus([{ status: 'UP', inMaintenance: false, slow: true }], [], false).key).toBe('overall.degraded')
+})
+
+test('publicMonitor: latency only while UP, certificate days for SSL, no SSL issuer', () => {
+  expect(publicMonitor({ ...mc, lastLatencyMs: 13 }, now).latencyMs).toBe(13)
+  expect(publicMonitor({ ...mc, status: 'DOWN', lastLatencyMs: 13 }, now).latencyMs).toBeNull()
+  const ssl = publicMonitor({ ...mc, type: 'SSL', lastMeta: { daysLeft: 74, expiresAt: '2027-02-26T00:00:00.000Z', issuer: 'Let\'s Encrypt' } }, now)
+  expect(ssl.cert).toEqual({ daysLeft: 74, expiresAt: '2027-02-26T00:00:00.000Z' })
+  expect(JSON.stringify(ssl)).not.toContain('Encrypt')
 })

@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
       notifiers: m.notifiers,
       group: m.group, position: m.position, downRule: m.downRule, locations: locationsView(m.locations, m.intervalSec, now),
       stale: m.enabled && isStale(m.lastCheckedAt, m.intervalSec, now),
+      description: m.description, slowMs: m.slowMs, slow: m.slow, translations: m.translations,
     },
     stats: {
       uptime24h: results.length ? (ok24 / results.length) * 100 : null,
